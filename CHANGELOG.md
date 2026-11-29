@@ -26,6 +26,8 @@ the minor version and says so in its first line.
 
 ### Platform
 
+- The release workflow uses `changesets/action` v2, the version built for Changesets 3, with its
+  renamed settings; CI and releases set up pnpm with `pnpm/action-setup` v6.
 - Each release publishes multi-platform Docker images (`linux/amd64`, `linux/arm64`) to GitHub
   Container Registry, `ghcr.io/codevibe-technology/codevibe-sign` and
   `ghcr.io/codevibe-technology/codevibe-sign-server`, with a signed build provenance attestation.
