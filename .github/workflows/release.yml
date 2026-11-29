@@ -19,7 +19,7 @@ jobs:
       id-token: write # npm trusted publishing (OIDC) and provenance
     steps:
       - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
       # No dependency cache here: a release never restores files an earlier run saved.
       - uses: actions/setup-node@v7
         with:
@@ -30,20 +30,22 @@ jobs:
       - run: pnpm build
       - run: pnpm test
       - run: pnpm check:types
-      - uses: changesets/action@v1
+      - uses: changesets/action@v2
         id: changesets
         with:
-          version: pnpm version-packages
-          publish: pnpm release
-          title: 'chore: version packages'
-          commit: 'chore: version packages'
+          version-script: pnpm version-packages
+          publish-script: pnpm release
+          pr-title: 'chore: version packages'
+          commit-message: 'chore: version packages'
+          # Tags and GitHub releases are made by scripts/release-tags.mjs below.
+          create-github-releases: false
+          push-git-tags: false
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # npm checks this workflow through OIDC (trusted publishing), so publishing needs no
           # token. Provenance needs a public repository.
           NPM_CONFIG_PROVENANCE: 'true'
       # After a publish, tag each released package and open its GitHub release.
-      - if: steps.changesets.outputs.hasChangesets == 'false'
+      - if: steps.changesets.outputs.has-changesets == 'false'
         run: node scripts/release-tags.mjs
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
