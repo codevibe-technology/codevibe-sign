@@ -1,6 +1,6 @@
 ---
-title: "Templates"
-description: "A template is an envelope without the people: its PDFs, the roles that act on them (Employee, HR), the fields each role fills and the settings."
+title: "Templates API reference"
+description: "Create, list, change and delete document templates, then make an envelope from one by saying who takes each role, with the Codevibe Sign REST API."
 pageClass: api-page
 aside: false
 outline: false

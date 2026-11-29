@@ -365,6 +365,59 @@ function operationSection(op: Operation, doc: OpenApiDocument): string {
   ].join('\n');
 }
 
+/**
+ * The search title and description of each resource page, written for what people search
+ * for; the page heading stays the resource name. A resource missing here falls back to its
+ * name and the first sentence of its OpenAPI description.
+ */
+const RESOURCE_SEO: Record<string, { title: string; description: string }> = {
+  Envelopes: {
+    title: 'Envelopes API reference',
+    description:
+      'Create, send, withdraw, recall and list e-signature envelopes with the Codevibe Sign REST API, with examples for every route in curl, Node.js, Python and Go.',
+  },
+  Recipients: {
+    title: 'Recipients API reference',
+    description:
+      'Remind signers, correct a mistyped email address or get a signing link to pass on yourself, with every Recipients route of the Codevibe Sign REST API.',
+  },
+  Documents: {
+    title: 'Documents API reference',
+    description:
+      "Replace a draft's PDF, download the original or the sealed copy and check its seal, with every Documents route of the Codevibe Sign REST API and examples.",
+  },
+  'Audit trail': {
+    title: 'Audit trail API reference',
+    description:
+      'Read the hash-chained audit log of an envelope and download the signing certificate built from it, with every Audit trail route of the Codevibe Sign API.',
+  },
+  Templates: {
+    title: 'Templates API reference',
+    description:
+      'Create, list, change and delete document templates, then make an envelope from one by saying who takes each role, with the Codevibe Sign REST API.',
+  },
+  Verification: {
+    title: 'PDF verification API reference',
+    description:
+      'Check through the API that a PDF was sealed by this server and has not changed since. Public, no API key needed, rate-limited per client address.',
+  },
+  Signing: {
+    title: 'Signing session API reference',
+    description:
+      "The routes a signer's browser calls: open the signing session, send and verify the one-time code, sign or decline, start an Aadhaar eSign and download a copy.",
+  },
+  'Provider callbacks': {
+    title: 'Aadhaar eSign provider callbacks',
+    description:
+      "Where an Aadhaar eSign provider such as Leegality reports the result of a signing request, and how each callback is verified with the workspace's credentials.",
+  },
+  Service: {
+    title: 'Service health API reference',
+    description:
+      'The health check route and the OpenAPI document of the Codevibe Sign REST API, for uptime monitors, load balancers and client code generators.',
+  },
+};
+
 function frontmatter(title: string, description: string): string {
   return [
     '---',
@@ -440,7 +493,10 @@ export function resourcePage(resource: Resource, doc: OpenApiDocument = spec): s
     '</section>',
   ];
   return [
-    frontmatter(resource.name, firstSentence(resource.description)),
+    frontmatter(
+      RESOURCE_SEO[resource.name]?.title ?? resource.name,
+      RESOURCE_SEO[resource.name]?.description ?? firstSentence(resource.description),
+    ),
     '',
     GENERATED_NOTE,
     '',
@@ -615,8 +671,8 @@ export function webhooksPage(doc: OpenApiDocument = spec): string {
   ];
   return [
     frontmatter(
-      'Webhooks',
-      'The events the server posts to your webhook URLs, their payloads, and how to verify a delivery.',
+      'Webhook events and payloads',
+      "Every webhook event the Codevibe Sign server posts (sent, viewed, signed, completed and more), its JSON payload, and how to verify a delivery's signature.",
     ),
     '',
     GENERATED_NOTE,
@@ -655,8 +711,8 @@ export function referenceIndexPage(doc: OpenApiDocument = spec): string {
   const groups = resources(doc);
   const lines = [
     frontmatter(
-      'API reference',
-      'Every route of the Codevibe Sign HTTP API, grouped by resource, with examples in curl, Node.js, Python and Go.',
+      'E-signature REST API reference',
+      'Every route of the Codevibe Sign e-signature REST API, grouped by resource, with request and response fields and examples in curl, Node.js, Python and Go.',
     ),
     '',
     GENERATED_NOTE,
@@ -732,8 +788,8 @@ export function errorsPage(doc: OpenApiDocument = spec): string {
   ).content?.['application/json']?.example;
   const lines = [
     frontmatter(
-      'Errors',
-      'Every error code of the Codevibe Sign HTTP API, the HTTP status it comes with, and what to do about it.',
+      'API error codes',
+      'Every error code of the Codevibe Sign HTTP API, the HTTP status it comes with, what it means and what to do about it, with the shared JSON error body.',
     ),
     '',
     GENERATED_NOTE,

@@ -1,6 +1,6 @@
 ---
-title: API keys and webhooks
-description: Create and revoke API keys for a Codevibe Sign workspace, add webhook endpoints, choose their events, rotate the secret, send a test and read the delivery log.
+title: 'API keys and webhook settings'
+description: 'Create and revoke API keys for a Codevibe Sign workspace, add webhook endpoints, choose events, rotate the secret, send a test and read the delivery log.'
 ---
 
 # API keys and webhooks

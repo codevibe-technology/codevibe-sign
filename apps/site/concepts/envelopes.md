@@ -1,6 +1,6 @@
 ---
-title: Envelopes
-description: An envelope is one signing request. Learn its parts, its statuses and how every change becomes an audit event.
+title: 'Envelopes: parts, statuses and audit events'
+description: 'An envelope is one signing request. Learn its parts (documents, recipients and fields), its statuses and how every change becomes an audit event.'
 ---
 
 # Envelopes

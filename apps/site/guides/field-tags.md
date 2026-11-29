@@ -1,6 +1,6 @@
 ---
-title: Place fields across pages and from text tags
-description: Show a field on many pages, add initials to every page in one click, and let tags in your PDF place fields for you.
+title: 'Place signature fields with PDF text tags'
+description: 'Show a signature or date field on many pages at once, add initials to every page in one click, and let text tags in your PDF place the fields for you.'
 ---
 
 # Place fields across pages and from text tags

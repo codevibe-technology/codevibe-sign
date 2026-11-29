@@ -1,6 +1,6 @@
 ---
-title: Sign a document
-description: What a recipient sees when they sign with Codevibe Sign, from the emailed link and one-time code to Start, adopting a signature in any Indian script, declining with a reason and downloading their copy.
+title: 'How to e-sign a document online'
+description: 'What a signer sees: the emailed link, a one-time code, fields to fill and a signature in any Indian script. No account or app needed; decline with a reason.'
 ---
 
 # Sign a document

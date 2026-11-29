@@ -1,6 +1,6 @@
 ---
-title: Team and roles
-description: Invite people to a Codevibe Sign workspace, choose between Owner, Admin, Billing admin, Member and Viewer, and see exactly what each role can do.
+title: 'Team roles and permissions'
+description: 'Invite people to a Codevibe Sign workspace and choose Owner, Admin, Billing admin, Member or Viewer, with a table of exactly what each role can and cannot do.'
 ---
 
 # Team and roles

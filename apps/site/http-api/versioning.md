@@ -1,6 +1,6 @@
 ---
-title: Versioning and deprecation
-description: How the Codevibe Sign HTTP API is versioned as one unit, exactly which changes count as breaking, and how much notice you get before anything is removed.
+title: 'API versioning and deprecation policy'
+description: 'How the Codevibe Sign HTTP API is versioned as one unit, exactly which changes count as breaking, and how much notice you get before anything is removed.'
 ---
 
 # Versioning and deprecation

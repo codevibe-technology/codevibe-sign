@@ -1,6 +1,6 @@
 ---
-title: Recipients
-description: Signers, approvers and viewers, their signing order, how they authenticate and the statuses they move through.
+title: 'Signers, approvers and viewers'
+description: 'The recipient types of an envelope (signers, approvers and viewers), their signing order, how each one proves who they are and the statuses they move through.'
 ---
 
 # Recipients

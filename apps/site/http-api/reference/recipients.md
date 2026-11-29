@@ -1,6 +1,6 @@
 ---
-title: "Recipients"
-description: "The people on an envelope."
+title: "Recipients API reference"
+description: "Remind signers, correct a mistyped email address or get a signing link to pass on yourself, with every Recipients route of the Codevibe Sign REST API."
 pageClass: api-page
 aside: false
 outline: false

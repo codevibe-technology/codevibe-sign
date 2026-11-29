@@ -11,6 +11,19 @@ the minor version and says so in its first line.
 
 ## Unreleased
 
+### Website and docs
+
+- Every docs page has a title and description written for what people search for, such as
+  Aadhaar eSign with Leegality, verifying a signed PDF, the section 63 BSA certificate and the
+  e-signature REST API. The API reference pages no longer share titles with the concept pages.
+- Every docs page carries breadcrumb structured data, and every page but the docs home a
+  TechArticle; the docs home describes the project as source code on GitHub.
+- The home, verify, install help, terms and privacy pages have clearer titles and
+  descriptions.
+- `/llms.txt` sums up Codevibe Sign for AI assistants, with links to the main docs.
+- `/pricing` goes to the plans and pricing guide.
+- The email log page's description no longer breaks its HTML tag with a double quote.
+
 ### Platform
 
 - Each release publishes multi-platform Docker images (`linux/amd64`, `linux/arm64`) to GitHub

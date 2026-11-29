@@ -1,6 +1,6 @@
 ---
-title: HTTP API
-description: The Codevibe Sign HTTP API - send documents for signature, follow them with webhooks and download the sealed PDF - with a quickstart, a full reference and a local sandbox.
+title: 'E-signature REST API for developers'
+description: 'Send documents for signature from your own product with the Codevibe Sign REST API: envelopes, templates, signing links, sealed PDFs, webhooks and a sandbox.'
 ---
 
 # HTTP API

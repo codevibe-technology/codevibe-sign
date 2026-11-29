@@ -22,6 +22,10 @@ describe('redirectRules', () => {
     expect(target('/docs/guides/trust-seal-adobe')).toBe('/docs/guides/seal-in-pdf-readers');
   });
 
+  it('sends /pricing to the pricing guide', () => {
+    expect(target('/pricing')).toBe('/docs/guides/pricing');
+  });
+
   it('never takes over the app API or an app page', () => {
     expect(rules.some((rule) => rule.source.startsWith('/api'))).toBe(false);
     const appRoutes = readdirSync(join(__dirname, '../app'));

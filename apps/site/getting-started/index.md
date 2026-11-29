@@ -1,6 +1,6 @@
 ---
-title: Install
-description: Install the Codevibe Sign packages, see which licence each one carries, check the requirements and pick between embedding the server and running it with Docker.
+title: 'Install the e-signature npm packages'
+description: "Install the Codevibe Sign npm packages to add e-signatures, PDF sealing and verification to a Node.js or React app, with each package's licence and needs."
 ---
 
 # Install

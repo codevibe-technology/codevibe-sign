@@ -1,6 +1,6 @@
 ---
-title: "Verification"
-description: "Check that a PDF is a document this server sealed and that nothing changed since."
+title: "PDF verification API reference"
+description: "Check through the API that a PDF was sealed by this server and has not changed since. Public, no API key needed, rate-limited per client address."
 pageClass: api-page
 aside: false
 outline: false

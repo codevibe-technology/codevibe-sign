@@ -1,6 +1,6 @@
 ---
-title: Send your first envelope
-description: Build a draft envelope, add a document, a signer and a signature field, send it and record the signature, using the core rules.
+title: 'Send your first envelope in TypeScript'
+description: 'Build a draft envelope with sign-core, add a PDF, a signer and a signature field, send it and record the signature, step by step in TypeScript.'
 ---
 
 # Send your first envelope

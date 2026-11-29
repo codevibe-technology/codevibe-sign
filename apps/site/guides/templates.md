@@ -1,6 +1,6 @@
 ---
-title: Reuse a document with templates
-description: Store a PDF with its roles and fields once as a template, then send it to new people with one API call, with values filled in for them.
+title: 'Send documents from templates via the API'
+description: 'Store a PDF with its roles and fields once as a template, then send it to new people with one API call, with field values filled in for each recipient.'
 ---
 
 # Reuse a document with templates

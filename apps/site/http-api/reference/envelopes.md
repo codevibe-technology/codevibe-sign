@@ -1,6 +1,6 @@
 ---
-title: "Envelopes"
-description: "An envelope is one signing job: its documents, the people who act on them, the fields they fill and where it stands."
+title: "Envelopes API reference"
+description: "Create, send, withdraw, recall and list e-signature envelopes with the Codevibe Sign REST API, with examples for every route in curl, Node.js, Python and Go."
 pageClass: api-page
 aside: false
 outline: false

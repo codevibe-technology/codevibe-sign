@@ -1,6 +1,6 @@
 ---
-title: Verify a sealed PDF
-description: Check that a sealed PDF has not changed and that its audit chain is intact, from its QR code, on the verify page or in code.
+title: 'Verify a digitally signed PDF online'
+description: 'Check that a sealed PDF has not been changed since signing and that its audit trail is intact: scan its QR code, use the free verify page or check it in code.'
 ---
 
 # Verify a sealed PDF

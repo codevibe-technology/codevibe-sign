@@ -1,6 +1,6 @@
 ---
-title: Transfer a workspace
-description: Move a Codevibe Sign workspace to another person's account, what moves with it and what stays, the plan check, how the new owner accepts, and when the offer expires.
+title: 'Transfer a workspace to a new owner'
+description: "Move a Codevibe Sign workspace to another person's account: what moves and what stays, the plan check, how the new owner accepts and when the offer expires."
 ---
 
 # Transfer a workspace

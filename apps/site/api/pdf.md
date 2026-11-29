@@ -1,6 +1,6 @@
 ---
-title: '@codevibe_technology/sign-pdf'
-description: API reference for @codevibe_technology/sign-pdf - reading page sizes, drawing field values, the certificate page, PAdES sealing and verification.
+title: 'sign-pdf: seal and verify PDFs in Node.js'
+description: 'Reference for @codevibe_technology/sign-pdf: read page sizes, draw field values, add the certificate page, seal a PDF with PAdES and verify it in Node.js.'
 ---
 
 # @codevibe_technology/sign-pdf

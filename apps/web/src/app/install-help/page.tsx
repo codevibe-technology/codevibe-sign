@@ -13,9 +13,9 @@ import { turnstileSiteKey } from '@/server/human-check';
 import { isHosted } from '@/server/plans';
 
 export const metadata: Metadata = {
-  title: 'Installation help',
+  title: 'Self-hosting installation help',
   description:
-    'An experienced engineer installs Codevibe Sign on your own server within four working hours.',
+    'An experienced engineer installs Codevibe Sign on your own server with Docker, HTTPS, storage, email and a seal certificate, within four working hours.',
   robots: { index: true, follow: true },
   alternates: { canonical: '/install-help' },
 };

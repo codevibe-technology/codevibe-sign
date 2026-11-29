@@ -1,6 +1,6 @@
 ---
-title: Invoices and credit notes
-description: Where to find Codevibe Sign GST tax invoices, who can see and download them, what they contain, how they are numbered, and what happens to an invoice when a payment is refunded.
+title: 'GST invoices and credit notes'
+description: 'Where to find Codevibe Sign GST tax invoices, who can download them, what they contain, how they are numbered and what happens to an invoice after a refund.'
 ---
 
 # Invoices and credit notes

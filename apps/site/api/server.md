@@ -1,6 +1,6 @@
 ---
-title: '@codevibe_technology/sign-server'
-description: API reference for @codevibe_technology/sign-server - the HTTP API and runtime that stores envelopes, sends invitations and codes, fires webhooks and seals files.
+title: 'sign-server: self-hosted e-signature server'
+description: 'Reference for @codevibe_technology/sign-server, the HTTP API and runtime that stores envelopes, sends invitations and codes, fires webhooks and seals the PDFs.'
 ---
 
 # @codevibe_technology/sign-server

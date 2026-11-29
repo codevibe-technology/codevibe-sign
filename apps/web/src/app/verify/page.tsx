@@ -16,9 +16,9 @@ import { isHosted } from '@/server/plans';
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
-  title: 'Verify a signed PDF',
+  title: 'Verify a digitally signed PDF online',
   description:
-    'Check that a PDF signed with Codevibe Sign is unchanged since it was sealed, and see who signed it and when. No account needed.',
+    'Free online check that a PDF signed with Codevibe Sign has not changed since it was sealed, and see who signed it and when. No account needed.',
   alternates: { canonical: '/verify' },
   robots: { index: true, follow: true },
 };

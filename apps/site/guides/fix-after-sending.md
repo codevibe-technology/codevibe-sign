@@ -1,6 +1,6 @@
 ---
-title: Fix an envelope after sending
-description: Pass a signing link on yourself, correct a recipient, recall an envelope to edit it, or revise one that was declined.
+title: 'Fix an envelope after sending'
+description: "Correct a signer's email, pass a signing link on yourself, recall an envelope to edit it, or revise one that was declined, without losing the audit trail."
 ---
 
 # Fix an envelope after sending

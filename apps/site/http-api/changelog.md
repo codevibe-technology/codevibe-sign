@@ -1,6 +1,6 @@
 ---
-title: API changelog
-description: Every change to version 1 of the Codevibe Sign HTTP API, newest first.
+title: "HTTP API changelog"
+description: "Every change to version 1 of the Codevibe Sign HTTP API, newest first and grouped by month: new routes, new fields, documented behaviour and anything breaking."
 ---
 
 # Changelog

@@ -1,6 +1,6 @@
 ---
-title: Routing
-description: Sequential and parallel routing decide who is invited when. Reminders and expiry are handled by one idempotent tick.
+title: 'Signing order: sequential and parallel'
+description: 'How sequential and parallel routing decide who is invited to sign when, and how reminders and expiry are handled by one idempotent scheduled tick.'
 ---
 
 # Routing

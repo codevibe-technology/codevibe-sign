@@ -1,6 +1,6 @@
 ---
-title: Self-host with Docker
-description: Run the Codevibe Sign web app with Docker Compose, or the standalone HTTP API as one container configured from environment variables.
+title: 'Self-host e-signatures with Docker'
+description: 'Run Codevibe Sign on your own server with Docker Compose, or the HTTP API as one container, so documents and signatures never leave your infrastructure.'
 ---
 
 # Self-host with Docker

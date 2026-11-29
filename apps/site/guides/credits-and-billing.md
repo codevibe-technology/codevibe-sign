@@ -1,6 +1,6 @@
 ---
-title: Credits and billing
-description: Buy Aadhaar eSign credits on Codevibe Sign, see how a credit is held, used or returned, and find your GST tax invoices.
+title: 'Aadhaar eSign credits and billing'
+description: 'Buy prepaid Aadhaar eSign credits, see how a credit is held while a signer signs, used when they finish or returned if they do not, and find your GST invoices.'
 ---
 
 # Credits and billing

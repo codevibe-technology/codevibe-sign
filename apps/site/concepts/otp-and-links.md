@@ -1,6 +1,6 @@
 ---
-title: OTP and signing links
-description: How signing links and one-time codes are generated, stored, limited and checked.
+title: 'One-time codes and signing links'
+description: 'How signing links and one-time email codes are generated, hashed before storage, rate-limited and checked, so only the intended signer can open a document.'
 ---
 
 # OTP and signing links

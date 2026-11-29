@@ -1,6 +1,6 @@
 ---
-title: API reference
-description: Reference pages for each Codevibe Sign package - core, pdf, server, react and aadhaar - and what each one depends on.
+title: 'TypeScript packages reference'
+description: 'Reference pages for each Codevibe Sign npm package (sign-core, sign-pdf, sign-server, sign-react and sign-aadhaar), what each one does and what it depends on.'
 ---
 
 # API reference

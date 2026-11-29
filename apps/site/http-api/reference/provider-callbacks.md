@@ -1,6 +1,6 @@
 ---
-title: "Provider callbacks"
-description: "Where an Aadhaar eSign provider reports what became of a signing request."
+title: "Aadhaar eSign provider callbacks"
+description: "Where an Aadhaar eSign provider such as Leegality reports the result of a signing request, and how each callback is verified with the workspace's credentials."
 pageClass: api-page
 aside: false
 outline: false

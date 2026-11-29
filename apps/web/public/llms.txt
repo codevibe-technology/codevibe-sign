@@ -1,0 +1,38 @@
+# Codevibe Sign
+
+> Open-source e-signature software from Codevibe Technology (Gurugram, India). Send a PDF for signature, signers sign on any device with a one-time email code, and the finished PDF is sealed (PAdES) with a certificate page and a hash-chained audit trail that anyone can verify, online or offline. Aadhaar eSign through Leegality is built in. Use the hosted cloud or run it yourself.
+
+- Cloud: Free plan with 10 envelopes a month; Cloud plan at Rs 999 a month or Rs 9,990 a year; Aadhaar eSign paid per signature with prepaid credits.
+- Self-hosted: free. The server and apps are AGPL-3.0; the libraries (codevibe-sign, sign-core, sign-pdf, sign-react, sign-client, sign-templates, sign-aadhaar) are Apache-2.0. Runs with Docker Compose or inside a Node.js app.
+- Source code: https://github.com/codevibe-technology/codevibe-sign
+- npm: codevibe-sign and the @codevibe_technology/sign-* packages
+
+## Start
+
+- [Start here](https://sign.codevibe.in/docs/start-here): what Codevibe Sign is and the ways to run it
+- [Plans and pricing](https://sign.codevibe.in/docs/guides/pricing): Free, Cloud and self-hosted
+- [Send a PDF for e-signature](https://sign.codevibe.in/docs/app/send)
+- [How a signer signs](https://sign.codevibe.in/docs/app/sign)
+- [Verify a signed PDF](https://sign.codevibe.in/verify): free, no account
+
+## Developers
+
+- [HTTP API](https://sign.codevibe.in/docs/http-api): REST API for envelopes, templates, signing links, sealed PDFs and webhooks
+- [API quickstart](https://sign.codevibe.in/docs/http-api/quickstart)
+- [API reference](https://sign.codevibe.in/docs/http-api/reference)
+- [OpenAPI document](https://sign.codevibe.in/docs/openapi.json)
+- [Webhooks](https://sign.codevibe.in/docs/guides/webhooks)
+- [Install the npm packages](https://sign.codevibe.in/docs/getting-started)
+- [Self-host with Docker](https://sign.codevibe.in/docs/getting-started/docker)
+
+## India: Aadhaar eSign and evidence
+
+- [Aadhaar eSign with Leegality](https://sign.codevibe.in/docs/guides/aadhaar-leegality)
+- [Are electronic signatures legal in India?](https://sign.codevibe.in/docs/legal): IT Act, Aadhaar eSign, DSC and excluded documents (not legal advice)
+- [Section 63 BSA certificate](https://sign.codevibe.in/docs/guides/section-63-certificate): producing an e-signed PDF in an Indian court
+
+## Trust
+
+- [Security](https://sign.codevibe.in/docs/security)
+- [How the seal works in PDF readers](https://sign.codevibe.in/docs/guides/seal-in-pdf-readers)
+- [Changelog](https://sign.codevibe.in/docs/changelog)

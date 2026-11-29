@@ -1,6 +1,6 @@
 ---
-title: Aadhaar eSign with Leegality
-description: Ask a signer to sign with Aadhaar eSign in Codevibe Sign, through the install's Leegality account with prepaid credits or through your own, and see what the signed file contains.
+title: 'Aadhaar eSign API with Leegality'
+description: 'Ask a signer to sign with Aadhaar OTP eSign through Leegality, with prepaid credits or your own Leegality account, by app or API. What the signed PDF holds.'
 ---
 
 # Aadhaar eSign with Leegality

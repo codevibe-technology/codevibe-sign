@@ -1,6 +1,6 @@
 ---
-title: "Audit trail"
-description: "The hash-chained audit log of an envelope and the signing certificate built from it."
+title: "Audit trail API reference"
+description: "Read the hash-chained audit log of an envelope and download the signing certificate built from it, with every Audit trail route of the Codevibe Sign API."
 pageClass: api-page
 aside: false
 outline: false

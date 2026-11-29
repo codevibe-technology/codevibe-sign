@@ -1,6 +1,6 @@
 ---
-title: Templates in the app
-description: Save a PDF with its roles and fields once as a template in Codevibe Sign, then send it to new people in a minute, duplicate it or archive it.
+title: 'Reusable e-signature document templates'
+description: 'Save a PDF with its roles and fields once as a template, then send offer letters, NDAs or agreements to new people in a minute. Duplicate or archive templates.'
 ---
 
 # Templates in the app

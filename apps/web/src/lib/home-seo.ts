@@ -1,6 +1,6 @@
-export const HOME_TITLE = 'Codevibe Sign: send documents for signature in minutes';
+export const HOME_TITLE = 'Codevibe Sign: open-source e-signature with Aadhaar eSign';
 export const HOME_DESCRIPTION =
-  'Open-source e-signatures: send a PDF, people sign on any device, and you get a sealed PDF with a certificate anyone can verify. Free plan or self-host.';
+  'Free open-source e-signature software: send a PDF, people sign on any device, and you get a sealed PDF anyone can verify. Aadhaar eSign, API and self-hosting.';
 
 /**
  * Structured data for the home page: what the product is and that the cloud plan starts free.

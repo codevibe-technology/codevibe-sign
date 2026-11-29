@@ -1,6 +1,6 @@
 ---
-title: Start here
-description: What Codevibe Sign is, the ways to run it, and the order to read these docs in, from your first document to running your own install.
+title: 'Start here: send, sign and verify PDFs'
+description: 'New to Codevibe Sign? What it is, the three ways to run it (free cloud, paid cloud or self-hosted) and the order to read the docs in.'
 ---
 
 # Start here

@@ -1,6 +1,6 @@
 ---
-title: Fields and coordinates
-description: Field types, how they are placed on a page in PDF points with a top-left origin, and how submitted values are checked.
+title: 'Signature fields and PDF coordinates'
+description: 'The field types (signature, initials, date, text, checkbox and more), how they are placed on a page in PDF points from the top-left, and how values are checked.'
 ---
 
 # Fields and coordinates
