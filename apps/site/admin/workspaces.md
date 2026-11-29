@@ -1,6 +1,6 @@
 ---
-title: Workspaces and addresses
-description: Create and switch Codevibe Sign workspaces, rename one, change its web address without breaking links, set its time zone and choose whether completed documents get a public record.
+title: 'Workspaces, web addresses and time zones'
+description: "Create and switch workspaces, change a workspace's web address without breaking links, set its time zone and choose public records for completed documents."
 ---
 
 # Workspaces and addresses

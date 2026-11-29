@@ -1,6 +1,6 @@
 ---
-title: Brand and white-label
-description: Put your logo, colour and font on Codevibe Sign's signing page and emails, write your own email text, hide the badge and serve signing links from your own domain.
+title: 'White-label e-signature: logo and domain'
+description: 'Put your logo, colour and font on the signing page and emails, write your own email text, hide the Codevibe Sign badge and send links from your own domain.'
 ---
 
 # Brand and white-label

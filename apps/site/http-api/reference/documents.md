@@ -1,6 +1,6 @@
 ---
-title: "Documents"
-description: "The PDFs of an envelope: replace a draft's file, download the original or the sealed copy, and check the seal."
+title: "Documents API reference"
+description: "Replace a draft's PDF, download the original or the sealed copy and check its seal, with every Documents route of the Codevibe Sign REST API and examples."
 pageClass: api-page
 aside: false
 outline: false

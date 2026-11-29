@@ -1,6 +1,6 @@
 ---
-title: How the seal works in PDF readers
-description: What the seal on a signed PDF is, what a PDF reader shows for it, how certificates come into it, and the ways to verify a document.
+title: 'Signature validity in Adobe and PDF readers'
+description: "Why Adobe Reader may show 'validity unknown' for a sealed PDF, what the seal proves, how certificates and trust lists come into it and how to verify a document."
 ---
 
 # How the seal works in PDF readers

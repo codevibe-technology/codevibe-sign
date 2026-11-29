@@ -6,8 +6,9 @@ import { siteViewer } from '@/server/auth/session';
 import { isHosted } from '@/server/plans';
 
 export const metadata: Metadata = {
-  title: 'Privacy',
-  description: 'What the Codevibe Sign cloud stores about you and the people you send to, and why.',
+  title: 'Privacy policy',
+  description:
+    'What the Codevibe Sign e-signature cloud stores about you and the people you send documents to, why, who else sees it, how long we keep it and your choices.',
   robots: { index: true, follow: true },
   alternates: { canonical: '/privacy' },
 };

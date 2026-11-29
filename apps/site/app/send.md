@@ -1,6 +1,6 @@
 ---
-title: Send a document
-description: Send a PDF for signature from the Codevibe Sign app in four steps, choose the signing order, identity check, expiry and reminders, then follow, remind, void or download it.
+title: 'Send a PDF for e-signature in 4 steps'
+description: 'Upload a PDF, add signers, place fields and send. Choose signing order, one-time code checks, expiry and reminders, then track, remind, void or download it.'
 ---
 
 # Send a document

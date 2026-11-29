@@ -1,6 +1,6 @@
 ---
-title: Plans and pricing
-description: The Free, Cloud and self-hosted ways to run Codevibe Sign, their limits, what counts towards the Free plan's 10 envelopes a month, Cloud prices, renewals and cancelling.
+title: 'Pricing: free, cloud and self-hosted plans'
+description: 'Codevibe Sign pricing in India: Free plan with 10 envelopes a month, Cloud at Rs 999 a month or Rs 9,990 a year, Aadhaar eSign per signature, free to self-host.'
 ---
 
 # Plans and pricing

@@ -1,6 +1,6 @@
 ---
-title: Embed in Node
-description: Start the Codevibe Sign server inside your own Node application and call its HTTP API from your backend.
+title: 'Embed e-signatures in a Node.js app'
+description: 'Start the Codevibe Sign server inside your own Node.js application and call its HTTP API from your backend, without running a separate service or container.'
 ---
 
 # Embed in Node

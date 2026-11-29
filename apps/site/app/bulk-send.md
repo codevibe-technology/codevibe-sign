@@ -1,6 +1,6 @@
 ---
-title: Bulk send
-description: Send one Codevibe Sign template to many people from a CSV file, with one envelope each, and follow or stop the send as it runs.
+title: 'Bulk send documents for e-signature (CSV)'
+description: 'Send one template to hundreds of people from a CSV file. Each person gets their own envelope, signing link and sealed PDF, and you can follow or stop the send.'
 ---
 
 # Bulk send

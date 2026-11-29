@@ -1,6 +1,6 @@
 ---
-title: '@codevibe_technology/sign-aadhaar'
-description: API reference for @codevibe_technology/sign-aadhaar - the EsignProvider interface and the Leegality adapter for Aadhaar eSign.
+title: 'sign-aadhaar: Aadhaar eSign provider adapter'
+description: 'Reference for @codevibe_technology/sign-aadhaar: the EsignProvider interface and the Leegality adapter that adds Aadhaar OTP eSign to a Codevibe Sign server.'
 ---
 
 # @codevibe_technology/sign-aadhaar

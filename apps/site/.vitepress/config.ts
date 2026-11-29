@@ -175,6 +175,63 @@ const docsSidebar: DefaultTheme.SidebarItem[] = [
   },
 ];
 
+const SITE_HOME = `${SITE_URL}/`;
+const PUBLISHER = { '@type': 'Organization', name: 'Codevibe Technology', url: CODEVIBE_URL };
+
+/** A JSON-LD block, safe to place inside HTML. */
+const jsonLd = (data: unknown): HeadConfig => [
+  'script',
+  { type: 'application/ld+json' },
+  JSON.stringify(data).replace(/</g, '\\u003c'),
+];
+
+/**
+ * Structured data for search engines: breadcrumbs on every page, the project on the docs home
+ * and a TechArticle on every other page. Only facts the page itself states.
+ */
+function structuredData(
+  relativePath: string,
+  url: string,
+  title: string,
+  description: string,
+): HeadConfig[] {
+  const name = title.replace(/ \| .*$/, '');
+  const isHome = relativePath === 'index.md';
+  const crumbs = [
+    { name: SITE_NAME, item: SITE_HOME },
+    { name: 'Docs', item: withoutTrailingSlash(DOCS_URL) },
+    ...(isHome ? [] : [{ name, item: url }]),
+  ];
+  const breadcrumbs = {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: crumbs.map((crumb, i) => ({ '@type': 'ListItem', position: i + 1, ...crumb })),
+  };
+  const page = isHome
+    ? {
+        '@context': 'https://schema.org',
+        '@type': 'SoftwareSourceCode',
+        name: SITE_NAME,
+        description,
+        url,
+        codeRepository: GITHUB_URL,
+        programmingLanguage: 'TypeScript',
+        publisher: PUBLISHER,
+      }
+    : {
+        '@context': 'https://schema.org',
+        '@type': 'TechArticle',
+        headline: name,
+        description,
+        url,
+        inLanguage: 'en',
+        isPartOf: { '@type': 'WebSite', name: SITE_NAME, url: SITE_HOME },
+        about: { '@type': 'SoftwareApplication', name: SITE_NAME, url: SITE_HOME },
+        publisher: PUBLISHER,
+      };
+  return [jsonLd(breadcrumbs), jsonLd(page)];
+}
+
 export default defineConfigWithTheme<DefaultTheme.Config & { searchStart: SearchStart }>({
   base: BASE,
   lang: 'en',
@@ -231,6 +288,7 @@ export default defineConfigWithTheme<DefaultTheme.Config & { searchStart: Search
     if (pageData.isNotFound) return [['meta', { name: 'robots', content: 'noindex' }]];
     const url = pageUrl(pageData.relativePath);
     const head: HeadConfig[] = [
+      ...structuredData(pageData.relativePath, url, title, description),
       ['link', { rel: 'canonical', href: url }],
       ['meta', { property: 'og:url', content: url }],
       ['meta', { property: 'og:title', content: title }],

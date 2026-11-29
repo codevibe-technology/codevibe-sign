@@ -1,9 +1,9 @@
 ---
 layout: home
 markdownStyles: false
-title: Codevibe Sign
-titleTemplate: Open-source e-signatures you run yourself
-description: Send documents for signature in the order you choose, seal the final PDF with your certificate and verify it offline. Open-source TypeScript packages and a Docker image.
+title: Codevibe Sign docs
+titleTemplate: Open-source e-signature and Aadhaar eSign
+description: 'Docs for Codevibe Sign, open-source e-signature software: send PDFs for signature, seal them with PAdES, verify offline, add Aadhaar eSign, or self-host.'
 ---
 
 <HomePage>

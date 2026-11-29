@@ -1,6 +1,6 @@
 ---
-title: "Service"
-description: "Health and this document."
+title: "Service health API reference"
+description: "The health check route and the OpenAPI document of the Codevibe Sign REST API, for uptime monitors, load balancers and client code generators."
 pageClass: api-page
 aside: false
 outline: false

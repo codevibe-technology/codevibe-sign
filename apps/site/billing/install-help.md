@@ -1,6 +1,6 @@
 ---
-title: Installation help and hosting
-description: Book an engineer to install Codevibe Sign on your own server for a fixed price, what the booking asks for, and the hosting partner offers for a server to run it on.
+title: 'Installation help and hosting for self-hosting'
+description: 'Book an engineer to install Codevibe Sign on your own server for Rs 1,999 plus GST within 4 working hours, and see hosting partner offers for the server.'
 ---
 
 # Installation help and hosting

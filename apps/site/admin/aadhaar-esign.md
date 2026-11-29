@@ -1,6 +1,6 @@
 ---
-title: Aadhaar eSign settings
-description: Turn on Aadhaar eSign for a Codevibe Sign workspace, pay per eSign with prepaid credits, see the price, or connect your own Leegality account on the Cloud plan.
+title: 'Aadhaar eSign settings and credits'
+description: 'Turn on Aadhaar eSign for a workspace, pay per eSign with prepaid credits, see the price per signature, or connect your own Leegality account on the Cloud plan.'
 ---
 
 # Aadhaar eSign settings

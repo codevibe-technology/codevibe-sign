@@ -1,6 +1,6 @@
 ---
-title: Email log
-description: See which emails a Codevibe Sign workspace sent, to whom and whether they were delivered to the mail server, to answer "I never got the email".
+title: 'Email log and delivery status'
+description: "See every email a workspace sent, to whom and whether the mail server accepted it, so you can answer 'I never got the email' with facts, not guesses."
 ---
 
 # Email log

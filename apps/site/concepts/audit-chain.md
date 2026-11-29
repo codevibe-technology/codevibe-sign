@@ -1,6 +1,6 @@
 ---
-title: Audit chain
-description: Every action is appended to a log chained with SHA-256, so removing or changing any event can be detected offline.
+title: 'Tamper-evident audit trail (SHA-256)'
+description: 'Every action on an envelope is appended to a log chained with SHA-256, so removing or changing any event can be detected later, even offline without the server.'
 ---
 
 # Audit chain

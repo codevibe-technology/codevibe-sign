@@ -1,6 +1,6 @@
 ---
-title: Webhooks
-description: Receive signed webhook events from the server when envelopes change, and verify them before you trust them.
+title: 'E-signature webhooks: receive and verify'
+description: "Receive signed webhook events when an envelope is sent, viewed, signed or completed, and verify each delivery's signature before trusting it, with Node.js code."
 ---
 
 # Webhooks

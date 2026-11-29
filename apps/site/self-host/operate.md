@@ -1,6 +1,6 @@
 ---
-title: Operate an install
-description: Every setting of a self-hosted Codevibe Sign install grouped by purpose, how to change a secret and restart, run migrations, set a plan by hand, back up, restore and upgrade.
+title: 'Run a self-hosted install: backup and upgrade'
+description: 'Every setting of a self-hosted Codevibe Sign install, how to rotate a secret, run migrations, set a plan by hand, back up, restore and upgrade to a new release.'
 ---
 
 # Operate an install

@@ -1,6 +1,6 @@
 ---
-title: Changelog
-description: Where to find release notes for each Codevibe Sign package.
+title: "Release notes and changelog"
+description: "Release notes for every Codevibe Sign version and package: what changed in the app, the HTTP API, the npm packages and the Docker images, newest first."
 ---
 
 # Changelog

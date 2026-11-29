@@ -1,6 +1,6 @@
 ---
-title: Run a local sandbox
-description: Start a throwaway Codevibe Sign server on your machine with in-memory storage and a fresh API key, and call it from curl, Postman or the reference's Try it panel.
+title: 'Run a local e-signature API sandbox'
+description: 'Start a throwaway Codevibe Sign server on your machine with in-memory storage and a fresh API key, then call it from curl, Postman or the Try it panel.'
 ---
 
 # Run a local sandbox

@@ -1,6 +1,6 @@
 ---
-title: '@codevibe_technology/sign-core'
-description: API reference for @codevibe_technology/sign-core, the pure domain rules of Codevibe Sign - envelopes, workflow, audit chain, tokens and OTPs.
+title: 'sign-core: envelope, workflow and audit rules'
+description: 'Reference for @codevibe_technology/sign-core, the pure TypeScript rules of Codevibe Sign: envelopes, workflow, audit chain, signing tokens and one-time codes.'
 ---
 
 # @codevibe_technology/sign-core

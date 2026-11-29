@@ -1,6 +1,6 @@
 ---
-title: '@codevibe_technology/sign-react'
-description: API reference for @codevibe_technology/sign-react - the signature pad, signing view and field placement components, themed with CSS variables.
+title: 'sign-react: React signature pad and signing view'
+description: 'Reference for @codevibe_technology/sign-react: the signature pad, the signing view and the field placement components, themed to your brand with CSS variables.'
 ---
 
 # @codevibe_technology/sign-react

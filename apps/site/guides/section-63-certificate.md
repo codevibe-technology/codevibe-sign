@@ -1,6 +1,6 @@
 ---
-title: Electronic evidence (section 63 BSA)
-description: How to produce a Codevibe Sign sealed PDF and its audit trail in an Indian court with the certificate under section 63 of the Bharatiya Sakshya Adhiniyam 2023, with a fillable template.
+title: 'Section 63 BSA certificate for e-signed PDFs'
+description: 'Produce an e-signed PDF and its audit trail in an Indian court with a certificate under section 63 of the Bharatiya Sakshya Adhiniyam 2023. Fillable template.'
 ---
 
 # Electronic evidence under section 63 BSA

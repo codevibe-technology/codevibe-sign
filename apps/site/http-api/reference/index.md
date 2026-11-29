@@ -1,6 +1,6 @@
 ---
-title: "API reference"
-description: "Every route of the Codevibe Sign HTTP API, grouped by resource, with examples in curl, Node.js, Python and Go."
+title: "E-signature REST API reference"
+description: "Every route of the Codevibe Sign e-signature REST API, grouped by resource, with request and response fields and examples in curl, Node.js, Python and Go."
 pageClass: api-page
 aside: false
 outline: false

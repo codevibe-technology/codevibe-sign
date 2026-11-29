@@ -1,6 +1,6 @@
 ---
-title: Contributing
-description: Set up the Codevibe Sign repository, run the checks, follow the commit convention and open a pull request.
+title: 'Contribute to open-source e-signatures'
+description: 'Set up the Codevibe Sign repository, run the checks, follow the commit convention and open a pull request to the open-source e-signature project on GitHub.'
 ---
 
 # Contributing

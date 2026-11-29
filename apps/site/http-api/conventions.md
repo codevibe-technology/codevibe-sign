@@ -1,6 +1,6 @@
 ---
-title: Pagination and retries
-description: How the Codevibe Sign API pages through lists, makes retries safe with idempotency keys, limits request rates and versions its routes.
+title: 'API pagination, idempotency and rate limits'
+description: 'How the Codevibe Sign API pages through lists, makes retries safe with idempotency keys, limits request rates and versions its routes, with examples for each.'
 ---
 
 # Pagination and retries

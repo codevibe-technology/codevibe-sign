@@ -7,8 +7,9 @@ import { siteViewer } from '@/server/auth/session';
 import { isHosted } from '@/server/plans';
 
 export const metadata: Metadata = {
-  title: 'Terms',
-  description: 'The terms for using the Codevibe Sign cloud.',
+  title: 'Terms of service',
+  description:
+    'Terms for the Codevibe Sign e-signature cloud: your account and documents, plans and limits, paid plans and credits, electronic signatures, liability and law.',
   robots: { index: true, follow: true },
   alternates: { canonical: '/terms' },
 };

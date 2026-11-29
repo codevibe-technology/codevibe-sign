@@ -1,6 +1,6 @@
 ---
-title: Add the React signing view
-description: Show the signing screen inside your own React app, connect it to the server and theme it with CSS variables.
+title: 'Embed a signing view in your React app'
+description: 'Show the Codevibe Sign signing screen inside your own React app with sign-react, connect it to the server and theme it to your brand with CSS variables.'
 ---
 
 # Add the React signing view

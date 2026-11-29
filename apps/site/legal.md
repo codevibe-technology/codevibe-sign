@@ -1,6 +1,6 @@
 ---
-title: Legal
-description: When an electronic signature is enough, when you need Aadhaar eSign or a DSC, and which documents cannot be signed electronically. Not legal advice.
+title: 'Are electronic signatures legal in India?'
+description: "When an electronic signature is valid under India's IT Act, when you need Aadhaar eSign or a DSC, and which documents cannot be e-signed. Not legal advice."
 ---
 
 # Legal

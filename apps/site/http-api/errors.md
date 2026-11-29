@@ -1,6 +1,6 @@
 ---
-title: "Errors"
-description: "Every error code of the Codevibe Sign HTTP API, the HTTP status it comes with, and what to do about it."
+title: "API error codes"
+description: "Every error code of the Codevibe Sign HTTP API, the HTTP status it comes with, what it means and what to do about it, with the shared JSON error body."
 pageClass: api-page
 aside: false
 outline: false

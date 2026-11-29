@@ -1,6 +1,6 @@
 ---
-title: "Webhooks"
-description: "The events the server posts to your webhook URLs, their payloads, and how to verify a delivery."
+title: "Webhook events and payloads"
+description: "Every webhook event the Codevibe Sign server posts (sent, viewed, signed, completed and more), its JSON payload, and how to verify a delivery's signature."
 pageClass: api-page
 aside: false
 outline: false

@@ -1,6 +1,6 @@
 ---
-title: Quickstart
-description: Get an API key, send a PDF for signature, follow it with a webhook and download the sealed copy, in about five minutes.
+title: 'E-signature API quickstart in 5 minutes'
+description: 'Get an API key, send a PDF for signature with one request, follow it with a webhook and download the sealed PDF, with examples in curl, Node.js, Python and Go.'
 ---
 
 # Quickstart

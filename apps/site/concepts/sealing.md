@@ -1,6 +1,6 @@
 ---
-title: Sealing and verification
-description: How the final PDF is produced, what the certificate page contains, what the PAdES seal proves and how anyone can verify it.
+title: 'PAdES PDF sealing and verification'
+description: 'How the final PDF is produced, what its certificate page contains, what the PAdES seal proves about the document and how anyone can verify it.'
 ---
 
 # Sealing and verification

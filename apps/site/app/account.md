@@ -1,6 +1,6 @@
 ---
-title: Your account and sign-in
-description: Create a Codevibe Sign account with an emailed link, set your password, sign in with a password or Google, how idle sign-out works, reset a forgotten password, and set your name, theme and time zone.
+title: 'Account, sign-in and password reset'
+description: 'Create a Codevibe Sign account, sign in with a password or Google, reset a forgotten password, and set your name, theme, time zone and idle sign-out.'
 ---
 
 # Your account and sign-in

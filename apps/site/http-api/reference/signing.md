@@ -1,6 +1,6 @@
 ---
-title: "Signing"
-description: "What the recipient's browser calls."
+title: "Signing session API reference"
+description: "The routes a signer's browser calls: open the signing session, send and verify the one-time code, sign or decline, start an Aadhaar eSign and download a copy."
 pageClass: api-page
 aside: false
 outline: false

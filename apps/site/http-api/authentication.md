@@ -1,6 +1,6 @@
 ---
-title: Authentication
-description: How your backend authenticates with an API key, how signers are authorised by the token in their link, and how to keep both safe.
+title: 'API authentication with API keys'
+description: 'How your backend authenticates to the Codevibe Sign API with an API key, how signers are authorised by the token in their link, and how to keep both safe.'
 ---
 
 # Authentication

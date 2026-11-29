@@ -1,6 +1,6 @@
 ---
-title: Security
-description: How Codevibe Sign protects signing links, one-time codes, files, webhooks and the audit trail, and how to report a vulnerability.
+title: 'Security: signing links, codes and audit trail'
+description: 'How Codevibe Sign protects signing links, one-time codes, stored files, webhooks and the hash-chained audit trail, and how to report a vulnerability.'
 ---
 
 # Security
