@@ -9,6 +9,15 @@ full; GitHub releases carry the same notes. You can read this page on the
 Releases follow [semantic versioning](https://semver.org/). Before 1.0, a breaking change bumps
 the minor version and says so in its first line.
 
+<!-- #region releases -->
+
+## Unreleased
+
+### Docs
+
+- The docs changelog page shows the release notes for every version, taken from this file, so
+  it no longer falls behind.
+
 ## 0.1.2 (30 November 2026)
 
 ### Website and docs
@@ -189,6 +198,8 @@ the minor version and says so in its first line.
 - The home page share card uses the hero's headline and claims in Space Grotesk and Inter, with
   the current dashboard.
 - The docs share card is redrawn in the light style of the site.
+
+<!-- #endregion releases -->
 
 ---
 
