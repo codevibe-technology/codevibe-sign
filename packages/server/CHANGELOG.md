@@ -1,5 +1,16 @@
 # @codevibe_technology/sign-server
 
+## 0.1.2
+
+### Patch Changes
+
+- a858e62: Update dependencies to their latest minor and patch versions: Hono 4.13.23, `@hono/node-server`
+  2.1.11, Nodemailer 10.6.2 and node-forge 1.4.4.
+- Updated dependencies [a858e62]
+  - @codevibe_technology/sign-pdf@0.1.2
+  - @codevibe_technology/sign-aadhaar@0.1.2
+  - @codevibe_technology/sign-core@0.1.2
+
 ## 0.1.1
 
 ### Patch Changes
