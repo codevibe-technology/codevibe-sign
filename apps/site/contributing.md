@@ -1,6 +1,6 @@
 ---
-title: 'Contribute to open-source e-signatures'
-description: 'Set up the Codevibe Sign repository, run the checks, follow the commit convention and open a pull request to the open-source e-signature project on GitHub.'
+title: 'Contribute to Codevibe Sign e-signatures'
+description: 'Set up the Codevibe Sign repository, run the checks, follow the commit convention and open a pull request to the Codevibe Sign e-signature project on GitHub.'
 ---
 
 # Contributing
@@ -73,14 +73,14 @@ Before your first pull request is merged, you sign the
 The CLA Assistant asks for it with a comment on the pull request, and you sign by replying with
 the sentence it shows. You keep the ownership of what you contribute; the agreement gives
 Codevibe Technology Private Limited a licence to publish it and the right to relicense it, and
-it commits Codevibe to keep accepted contributions available under the project's open-source
-licence. You do not need to sign off commits.
+it commits Codevibe to keep accepted contributions available under the project's public
+licence for that part. You do not need to sign off commits.
 
 If you contribute as part of your job, your employer signs the
 [corporate agreement](https://github.com/codevibe-technology/codevibe-sign/blob/main/CLA-CORPORATE.md)
 instead. Both texts are marked "draft, for legal review" until the final wording is approved.
 
 Your contributions are published under the licence of the part you change: Apache-2.0 for the
-libraries, AGPL-3.0-only for `packages/server` and the apps (see
+libraries, the Elastic License 2.0 for `packages/server` and the apps (see
 [LICENSING.md](https://github.com/codevibe-technology/codevibe-sign/blob/main/LICENSING.md)). The
 server and the apps are also offered under a commercial licence, which the agreement allows.

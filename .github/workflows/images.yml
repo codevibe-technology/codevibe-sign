@@ -163,14 +163,14 @@ jobs:
             org.opencontainers.image.url=https://sign.codevibe.in
             org.opencontainers.image.documentation=https://sign.codevibe.in/docs/getting-started/docker
             org.opencontainers.image.vendor=Codevibe
-            org.opencontainers.image.licenses=AGPL-3.0-only
+            org.opencontainers.image.licenses=Elastic-2.0
             org.opencontainers.image.version=${{ env.VERSION }}
             org.opencontainers.image.revision=${{ needs.release.outputs.sha }}
           annotations: |
             org.opencontainers.image.title=${{ matrix.name }}
             org.opencontainers.image.description=${{ matrix.description }}
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
-            org.opencontainers.image.licenses=AGPL-3.0-only
+            org.opencontainers.image.licenses=Elastic-2.0
             org.opencontainers.image.version=${{ env.VERSION }}
             org.opencontainers.image.revision=${{ needs.release.outputs.sha }}
       - id: build

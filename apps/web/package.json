@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "description": "The Codevibe Sign web app: send, track and sign documents in a workspace.",
-  "license": "AGPL-3.0-only",
+  "license": "Elastic-2.0",
   "type": "module",
   "scripts": {
     "dev": "next dev",

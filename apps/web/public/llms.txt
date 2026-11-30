@@ -1,9 +1,9 @@
 # Codevibe Sign
 
-> Open-source e-signature software from Codevibe Technology (Gurugram, India). Send a PDF for signature, signers sign on any device with a one-time email code, and the finished PDF is sealed (PAdES) with a certificate page and a hash-chained audit trail that anyone can verify, online or offline. Aadhaar eSign through Leegality is built in. Use the hosted cloud or run it yourself.
+> Source-available e-signature software from Codevibe Technology (Gurugram, India). Send a PDF for signature, signers sign on any device with a one-time email code, and the finished PDF is sealed (PAdES) with a certificate page and a hash-chained audit trail that anyone can verify, online or offline. Aadhaar eSign through Leegality is built in. Use the hosted cloud or run it yourself.
 
 - Cloud: Free plan with 10 envelopes a month; Cloud plan at Rs 999 a month or Rs 9,990 a year; Aadhaar eSign paid per signature with prepaid credits.
-- Self-hosted: free. The server and apps are AGPL-3.0; the libraries (codevibe-sign, sign-core, sign-pdf, sign-react, sign-client, sign-templates, sign-aadhaar) are Apache-2.0. Runs with Docker Compose or inside a Node.js app.
+- Self-hosted: free. The server and apps are source-available under the Elastic License 2.0 (free to use, change and self-host, including for your own business; not to be offered to others as a hosted or managed service); the libraries (codevibe-sign, sign-core, sign-pdf, sign-react, sign-client, sign-templates, sign-aadhaar) are open source under Apache-2.0. Runs with Docker Compose or inside a Node.js app.
 - Source code: https://github.com/codevibe-technology/codevibe-sign
 - npm: codevibe-sign and the @codevibe_technology/sign-* packages
 

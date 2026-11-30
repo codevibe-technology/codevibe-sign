@@ -28,7 +28,7 @@ server and put the signing page in your own React app.
 This is the one library package to install: the typed API client, the PDF tools, the core
 rules, the React components and a `codevibe-sign` command line, with subpath imports so each
 bundle only carries what it uses. Everything in it is Apache-2.0, so it fits any product, open
-or closed. The signing server is a separate package under AGPL-3.0,
+or closed. The signing server is a separate, source-available package under the Elastic License 2.0,
 [`@codevibe_technology/sign-server`](https://www.npmjs.com/package/@codevibe_technology/sign-server);
 this package does not contain it or depend on it.
 
@@ -53,7 +53,7 @@ npx codevibe-sign verify signed.pdf
 
 To send a document for signature you need a Codevibe Sign server. Use the hosted one at
 [sign.codevibe.in](https://sign.codevibe.in?utm_source=github&utm_medium=readme&utm_campaign=codevibe-sign&utm_content=body), or run your own. The server is its own
-package (AGPL-3.0); this starts it with everything in memory, a generated seal certificate, and
+package (Elastic License 2.0); this starts it with everything in memory, a generated seal certificate, and
 emails and one-time codes printed to the terminal:
 
 ```sh
@@ -215,7 +215,7 @@ and
 
 The server is not part of this package.
 [`@codevibe_technology/sign-server`](https://www.npmjs.com/package/@codevibe_technology/sign-server)
-is licensed under AGPL-3.0-only and is installed on its own, or run from the Docker image.
+is source-available under the Elastic License 2.0 and is installed on its own, or run from the Docker image.
 
 ## Learn more
 
@@ -230,24 +230,24 @@ is licensed under AGPL-3.0-only and is installed on its own, or run from the Doc
 
 Apache-2.0 © Codevibe. Everything `npm i codevibe-sign` installs from Codevibe is Apache-2.0:
 this package and the `sign-client`, `sign-pdf` and `sign-core` packages it depends on, with
-`sign-react` bundled in. None of it is AGPL code. The signing server and the web app are
-separate and licensed under AGPL-3.0-only; see
+`sign-react` bundled in. None of it is Elastic License 2.0 code. The signing server and the
+web app are separate and source-available under the Elastic License 2.0; see
 [LICENSING.md](https://github.com/codevibe-technology/codevibe-sign/blob/main/LICENSING.md).
 
 ---
 
 ### The Codevibe Sign packages
 
-| Package                                                                                                    | What it does                                                                                        | Licence    |
-| ---------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- | ---------- |
-| [`codevibe-sign`](https://www.npmjs.com/package/codevibe-sign)                                             | The one library to install: API client, PDF tools, core rules, React components and a command line. | Apache-2.0 |
-| [`@codevibe_technology/sign-core`](https://www.npmjs.com/package/@codevibe_technology/sign-core)           | Envelopes, routing, reminders, expiry and a hash-chained audit log. No I/O.                         | Apache-2.0 |
-| [`@codevibe_technology/sign-pdf`](https://www.npmjs.com/package/@codevibe_technology/sign-pdf)             | Draws fields, appends the certificate page, seals with PAdES and verifies the seal.                 | Apache-2.0 |
-| [`@codevibe_technology/sign-client`](https://www.npmjs.com/package/@codevibe_technology/sign-client)       | Typed client for the HTTP API, signing sessions and webhook checks. No dependencies.                | Apache-2.0 |
-| [`@codevibe_technology/sign-react`](https://www.npmjs.com/package/@codevibe_technology/sign-react)         | Signature pad, signing view and field placer for your own React app.                                | Apache-2.0 |
-| [`@codevibe_technology/sign-templates`](https://www.npmjs.com/package/@codevibe_technology/sign-templates) | Templates with roles and prefilled fields, and bulk send from CSV.                                  | Apache-2.0 |
-| [`@codevibe_technology/sign-aadhaar`](https://www.npmjs.com/package/@codevibe_technology/sign-aadhaar)     | Aadhaar eSign through a licensed eSign provider (Leegality). Used by the server and the web app.    | Apache-2.0 |
-| [`@codevibe_technology/sign-server`](https://www.npmjs.com/package/@codevibe_technology/sign-server)       | The HTTP API and runtime: storage, mail, one-time codes, webhooks and sealing.                      | AGPL-3.0   |
+| Package                                                                                                    | What it does                                                                                        | Licence     |
+| ---------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- | ----------- |
+| [`codevibe-sign`](https://www.npmjs.com/package/codevibe-sign)                                             | The one library to install: API client, PDF tools, core rules, React components and a command line. | Apache-2.0  |
+| [`@codevibe_technology/sign-core`](https://www.npmjs.com/package/@codevibe_technology/sign-core)           | Envelopes, routing, reminders, expiry and a hash-chained audit log. No I/O.                         | Apache-2.0  |
+| [`@codevibe_technology/sign-pdf`](https://www.npmjs.com/package/@codevibe_technology/sign-pdf)             | Draws fields, appends the certificate page, seals with PAdES and verifies the seal.                 | Apache-2.0  |
+| [`@codevibe_technology/sign-client`](https://www.npmjs.com/package/@codevibe_technology/sign-client)       | Typed client for the HTTP API, signing sessions and webhook checks. No dependencies.                | Apache-2.0  |
+| [`@codevibe_technology/sign-react`](https://www.npmjs.com/package/@codevibe_technology/sign-react)         | Signature pad, signing view and field placer for your own React app.                                | Apache-2.0  |
+| [`@codevibe_technology/sign-templates`](https://www.npmjs.com/package/@codevibe_technology/sign-templates) | Templates with roles and prefilled fields, and bulk send from CSV.                                  | Apache-2.0  |
+| [`@codevibe_technology/sign-aadhaar`](https://www.npmjs.com/package/@codevibe_technology/sign-aadhaar)     | Aadhaar eSign through a licensed eSign provider (Leegality). Used by the server and the web app.    | Apache-2.0  |
+| [`@codevibe_technology/sign-server`](https://www.npmjs.com/package/@codevibe_technology/sign-server)       | The HTTP API and runtime: storage, mail, one-time codes, webhooks and sealing.                      | Elastic-2.0 |
 
 The web app, the Docker image and the docs live in the [Codevibe Sign repository](https://github.com/codevibe-technology/codevibe-sign). Try it free at [sign.codevibe.in](https://sign.codevibe.in?utm_source=github&utm_medium=readme&utm_campaign=codevibe-sign&utm_content=footer), or self-host it with no limits.
 

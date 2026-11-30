@@ -136,4 +136,5 @@ Create a key under **Settings → API keys** and call `${APP_URL}/api/v1` with
 
 ## Licence
 
-AGPL-3.0-only © Codevibe. See [LICENSING.md](../../LICENSING.md).
+Elastic License 2.0 (source-available) © Codevibe Technology. See
+[LICENSING.md](../../LICENSING.md).

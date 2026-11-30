@@ -19,7 +19,7 @@ Two more packages sit on top of these: `@codevibe_technology/sign-templates` (re
 templates and bulk drafts from a CSV file; depends on core) and `codevibe-sign`, the one
 library package to install, which re-exports core, pdf, client and react under subpaths and adds
 the `codevibe-sign` command line. `codevibe-sign` is Apache-2.0 and never contains or depends on
-`sign-server`, the only AGPL-3.0 package; the server has its own `codevibe-sign-server` command
+`sign-server`, the only package under the Elastic License 2.0; the server has its own `codevibe-sign-server` command
 (`start` and `start --memory`).
 
 Apps: `apps/web` (the product: workspaces, sending, the signing page and the HTTP API in one

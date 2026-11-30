@@ -161,7 +161,7 @@ function Comparison({
     label: 'Price',
     free: '₹0',
     cloud: term === 'year' ? `${pricing.cloudYear} a year` : `${pricing.cloudMonth} a month`,
-    selfHosted: 'Free, open source',
+    selfHosted: 'Free, source available',
   };
   const columns: { key: Column; name: string }[] = [
     { key: 'free', name: 'Free' },
@@ -300,7 +300,7 @@ export function PricingPlans({
 
         <PlanCard name="Self-hosted">
           <p className="mt-4 font-display text-4xl font-bold tracking-tight">Free</p>
-          <p className="mt-2 text-muted">On your own server, under the open-source licences.</p>
+          <p className="mt-2 text-muted">On your own server, under the Elastic License 2.0.</p>
           <Essentials rows={rows} column="selfHosted" pricing={pricing} />
           <Button pill asChild variant="secondary" className="mt-8 h-11 w-full">
             <ExternalLink href={GITHUB_URL} bare>

@@ -5,7 +5,7 @@ import { VERSION } from './version';
 const COMMANDS: Command[] = [startCommand()];
 
 const HELP = `codevibe-sign-server ${VERSION}
-The Codevibe Sign HTTP API and signing runtime. AGPL-3.0-only.
+The Codevibe Sign HTTP API and signing runtime. Elastic License 2.0 (Elastic-2.0).
 
 Usage
   codevibe-sign-server <command> [options]

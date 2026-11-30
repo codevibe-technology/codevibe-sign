@@ -47,7 +47,7 @@ describe('codevibe-sign-server', () => {
     const help = await cli(['--help']);
     expect(help.code).toBe(0);
     expect(help.stdout).toContain('codevibe-sign-server <command>');
-    expect(help.stdout).toContain('AGPL-3.0-only');
+    expect(help.stdout).toContain('Elastic License 2.0 (Elastic-2.0)');
     const version = await cli(['--version']);
     expect(version.stdout.trim()).toMatch(/^\d+\.\d+\.\d+/);
     const start = await cli(['start', '--help']);

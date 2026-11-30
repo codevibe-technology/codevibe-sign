@@ -80,7 +80,7 @@ const TRUST: { icon: typeof Check; tone: Tile; title: string; text: string }[] =
   { icon: ShieldCheck, tone: 'blue', title: 'PAdES seal', text: 'Any later change shows' },
   { icon: Hash, tone: 'teal', title: 'Hash-chained trail', text: 'Every step on the record' },
   { icon: Fingerprint, tone: 'orange', title: 'Aadhaar eSign', text: 'Through Leegality' },
-  { icon: GitFork, tone: 'violet', title: 'Open source', text: 'Apache-2.0 and AGPL-3.0' },
+  { icon: GitFork, tone: 'violet', title: 'Source available', text: 'Self-host it for free' },
   { icon: MapPin, tone: 'green', title: 'Made in India', text: 'Our cloud or your server' },
 ];
 
@@ -537,14 +537,16 @@ export function Landing({
               </Button>
             </div>
             <ul className="enter mt-6 flex flex-wrap justify-center gap-x-6 gap-y-2 text-sm text-muted [--enter-order:4]">
-              {['Free plan, no card needed', 'Prices in ₹ with a GST invoice', 'Open source'].map(
-                (line) => (
-                  <li key={line} className="flex items-center gap-1.5">
-                    <Check aria-hidden className="h-4 w-4 text-success" />
-                    {line}
-                  </li>
-                ),
-              )}
+              {[
+                'Free plan, no card needed',
+                'Prices in ₹ with a GST invoice',
+                'Source available',
+              ].map((line) => (
+                <li key={line} className="flex items-center gap-1.5">
+                  <Check aria-hidden className="h-4 w-4 text-success" />
+                  {line}
+                </li>
+              ))}
             </ul>
           </div>
 
@@ -786,15 +788,16 @@ export function Landing({
             </div>
           </div>
           <div
-            id="open-source"
+            id="source"
             className="mx-auto mt-8 grid max-w-7xl scroll-mt-20 grid-cols-1 items-center gap-6 rounded-2xl bg-white p-6 ring-1 ring-line sm:p-8 lg:grid-cols-[minmax(0,6fr)_minmax(0,6fr)]"
             {...reveal()}
           >
             <div>
-              <h3 className="text-xl font-bold">Open source. Run it yourself.</h3>
+              <h3 className="text-xl font-bold">Source available. Run it yourself.</h3>
               <p className="mt-2 text-muted">
-                The cloud runs the same code you can download, nothing held back. Libraries under
-                Apache-2.0; the server and app under AGPL-3.0.
+                The cloud runs the same code you can download, nothing held back. Libraries open
+                source under Apache-2.0; the server and app source-available under the Elastic
+                License 2.0, free to self-host.
               </p>
               <div className="mt-4 flex flex-wrap gap-x-6 gap-y-2 text-sm font-semibold">
                 <ExternalLink className="text-primary hover:underline" href={API_DOCS}>

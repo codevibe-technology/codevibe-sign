@@ -91,15 +91,15 @@ const features = [
     text: 'One image configured with environment variables, PostgreSQL and your mail server. Documents stay with you.',
   },
   {
-    title: 'Open source',
-    text: 'Apache-2.0 libraries you can use in any product, and an AGPL-3.0 server and app you can self-host for free. Read every line, no usage limits.',
+    title: 'Source available',
+    text: 'Open-source Apache-2.0 libraries you can use in any product, and a server and app under the Elastic License 2.0 you can self-host for free. Read every line, no usage limits.',
   },
 ];
 
 const faqs = [
   {
     q: 'Is it free?',
-    a: 'Yes. Self-hosting is free and unlimited: the libraries are Apache-2.0 and the server and app are AGPL-3.0, and you pay only for what you run them on. On sign.codevibe.in the Free plan costs Rs 0: one workspace, two members and 10 envelopes a month. Cloud is Rs 999 a month for your account, with unlimited workspaces, 25 members and Rs 99 a month for each extra member; paying for a year costs ten months. Prices are before GST.',
+    a: 'Yes. Self-hosting is free and unlimited: the libraries are Apache-2.0 and the server and app are under the Elastic License 2.0, and you pay only for what you run them on. On sign.codevibe.in the Free plan costs Rs 0: one workspace, two members and 10 envelopes a month. Cloud is Rs 999 a month for your account, with unlimited workspaces, 25 members and Rs 99 a month for each extra member; paying for a year costs ten months. Prices are before GST.',
   },
   {
     q: 'Can I use it in production today?',
@@ -123,7 +123,7 @@ const faqs = [
   },
   {
     q: 'Can I build a commercial product on it?',
-    a: 'Yes. The Apache-2.0 libraries, including everything npm i codevibe-sign installs, can go into any product, open or closed. The AGPL-3.0 server can run next to it unchanged. Neither licence covers the Codevibe names and logos, so please do not call your product or hosted service "Codevibe Sign".',
+    a: 'Yes. The Apache-2.0 libraries, including everything npm i codevibe-sign installs, can go into any product, open or closed. The server, under the Elastic License 2.0, can run next to it, changed or not, as long as you do not offer the server itself to others as a hosted service. Neither licence covers the Codevibe names and logos, so please do not call your product or hosted service "Codevibe Sign".',
   },
   {
     q: 'Which stack does it need?',
@@ -137,7 +137,7 @@ const faqs = [
     <section class="hero">
       <div class="wrap hero-grid">
         <div class="hero-copy">
-          <p class="eyebrow">Open source · Pre-release</p>
+          <p class="eyebrow">Source available · Pre-release</p>
           <h1>E-signatures you run on your own servers</h1>
           <p class="lead">
             Send a PDF, collect signatures in the order you choose and get back one sealed file with

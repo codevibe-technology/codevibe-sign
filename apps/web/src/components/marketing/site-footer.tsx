@@ -90,8 +90,8 @@ export function SiteFooter() {
         <div className="max-w-sm">
           <Wordmark surface="dark" className="h-[28px]" />
           <p className="mt-4 text-sm leading-6 text-white/75">
-            E-signatures with proof built in, and Aadhaar eSign when a law asks for it. Open source,
-            made in India by Codevibe Technology.
+            E-signatures with proof built in, and Aadhaar eSign when a law asks for it. Source
+            available, made in India by Codevibe Technology.
           </p>
           <p className="mt-4 text-sm">
             <a
@@ -121,9 +121,10 @@ export function SiteFooter() {
       </div>
       <div className="border-t border-white/10">
         <p className="mx-auto max-w-7xl px-4 py-6 text-xs leading-5 text-white/65 sm:px-6 lg:px-8">
-          © 2026 Codevibe Technology. Libraries under Apache-2.0, server and app under AGPL-3.0.
-          &ldquo;Codevibe&rdquo; and &ldquo;Codevibe Sign&rdquo; are trademarks of Codevibe
-          Technology. Aadhaar eSign runs through Leegality, an eSign application service provider.
+          © 2026 Codevibe Technology. Libraries under Apache-2.0, server and app under the Elastic
+          License 2.0. &ldquo;Codevibe&rdquo; and &ldquo;Codevibe Sign&rdquo; are trademarks of
+          Codevibe Technology. Aadhaar eSign runs through Leegality, an eSign application service
+          provider.
         </p>
       </div>
     </footer>

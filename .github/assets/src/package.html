@@ -145,7 +145,7 @@
           'server',
           '@codevibe_technology/sign-server',
           'The HTTP API and runtime for sending, signing and sealing documents.',
-          'AGPL-3.0',
+          'Elastic-2.0',
         ],
       ];
       const key = new URLSearchParams(location.search).get('pkg') ?? 'codevibe-sign';
@@ -157,7 +157,7 @@
       if (parts.at(-1).length > 13) nameEl.style.fontSize = '48px';
       document.getElementById('desc').textContent = desc;
       document.getElementById('tags').innerHTML =
-        `<span class="eyebrow ${licence === 'AGPL-3.0' ? 't-violet' : 't-green'}">${licence}</span>` +
+        `<span class="eyebrow ${licence === 'Elastic-2.0' ? 't-violet' : 't-green'}">${licence}</span>` +
         '<span class="tag">Node 22+</span><span class="tag">TypeScript</span>';
       document
         .getElementById('list')
@@ -166,7 +166,7 @@
           PACKAGES.map(
             ([k, n, , l]) =>
               `<div class="item${k === key ? ' on' : ''}"><span>${n.split('/').pop()}</span>` +
-              `<small style="color:${l === 'AGPL-3.0' ? '#7a35b5' : '#0e7466'}">${l.split('-')[0]}</small></div>`,
+              `<small style="color:${l === 'Elastic-2.0' ? '#7a35b5' : '#0e7466'}">${l.split('-')[0]}</small></div>`,
           ).join(''),
         );
     </script>

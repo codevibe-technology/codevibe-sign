@@ -2,8 +2,8 @@
 layout: home
 markdownStyles: false
 title: Codevibe Sign docs
-titleTemplate: Open-source e-signature and Aadhaar eSign
-description: 'Docs for Codevibe Sign, open-source e-signature software: send PDFs for signature, seal them with PAdES, verify offline, add Aadhaar eSign, or self-host.'
+titleTemplate: Self-hosted e-signature and Aadhaar eSign
+description: 'Docs for Codevibe Sign, source-available e-signature software: send PDFs for signature, seal them with PAdES, verify offline, add Aadhaar eSign, or self-host.'
 ---
 
 <HomePage>

@@ -70,7 +70,7 @@ info:
     client IP (signer routes and public verification), and per recipient (one-time codes). A request over a limit gets `429`
     with `RATE_LIMITED` and a `Retry-After` header in seconds.
   license:
-    name: AGPL-3.0-only
+    name: Elastic-2.0
     url: https://github.com/codevibe-technology/codevibe-sign/blob/main/LICENSING.md
   contact:
     name: Codevibe

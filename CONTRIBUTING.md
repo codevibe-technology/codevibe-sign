@@ -66,9 +66,9 @@ fewer. Add a body when the reason for the change is not obvious.
 Before a pull request from outside Codevibe can be merged, its author signs the
 [Codevibe Sign contributor licence agreement](CLA.md). You keep the ownership of what you
 contribute. The agreement gives Codevibe Technology Private Limited a licence to publish it and
-the right to relicense it, which is what lets us offer the AGPL server and apps under a
-commercial licence as well, and it commits us to keep every accepted contribution available
-under the project's open-source licence.
+the right to relicense it, which is what lets us offer the server and apps under a commercial
+licence as well, and it commits us to keep every accepted contribution available under the
+project's public licence for that part.
 
 Signing takes one comment. When you open your first pull request, the CLA Assistant posts a
 comment asking you to reply with:
@@ -117,7 +117,7 @@ changes to sealing, verification, authentication or the audit log get a second r
 ## Licence
 
 Your contributions are published under the licence of the part you change: Apache-2.0 for the
-libraries and AGPL-3.0-only for `packages/server` and the apps (see
+libraries and the Elastic License 2.0 for `packages/server` and the apps (see
 [LICENSING.md](LICENSING.md)). The [contributor licence agreement](CLA.md) records the rights
 you give Codevibe, including the right to offer the server and the apps under a commercial
 licence too.

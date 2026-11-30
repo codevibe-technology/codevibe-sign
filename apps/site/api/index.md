@@ -26,7 +26,8 @@ All packages share one version number and are released together, starting at `0.
 APIs may change in a minor release before 1.0.
 
 `codevibe-sign` and every library above except `sign-server` are Apache-2.0.
-`@codevibe_technology/sign-server` is AGPL-3.0-only and is installed on its own.
+`@codevibe_technology/sign-server` is source-available under the Elastic License 2.0 and is
+installed on its own.
 
 ## Conventions
 

@@ -146,7 +146,7 @@ See [Aadhaar eSign with Leegality](/guides/aadhaar-leegality) and
 
 ## Self-hosted
 
-The same app on your own server, free and without limits, under the open-source licences. See
+The same app on your own server, free and without limits, under the Elastic License 2.0. See
 [Self-host with Docker](/getting-started/docker). A self-hosted install has no plans and no
 billing pages, and uses your own eSign provider account for Aadhaar eSign. No invoice is ever
 issued in Codevibe's name by a self-hosted install.

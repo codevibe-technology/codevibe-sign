@@ -35,19 +35,18 @@ or as part of the Project, to others under any licence terms it chooses. These i
 open-source licences and commercial or proprietary licences.
 
 In particular, parts of the Project (the server and the applications) are published under the
-GNU Affero General Public License v3.0 only, and Codevibe also offers those parts under a
-commercial licence to people who cannot use the AGPL. You agree that Codevibe may include your
+Elastic License 2.0, a source-available licence, and Codevibe also offers those parts under a
+commercial licence to people for whom the Elastic License 2.0 does not fit. You agree that Codevibe may include your
 Contributions in those commercially licensed editions and keep the fees it charges for them,
 without owing you anything.
 
 ## 4. What Codevibe promises in return
 
 Whenever Codevibe publishes a Contribution of yours that it has accepted into the Project, it
-will also make that Contribution available under the open-source licence that applied, at the
-time you submitted it, to the part of the Project you contributed to: the Apache License 2.0 for
-the libraries, or the GNU Affero General Public License v3.0 only for the server and the
-applications. A commercial licence is always offered in addition to that open-source licence,
-never instead of it.
+will also make that Contribution available under the public licence that applied, at the time
+you submitted it, to the part of the Project you contributed to: the Apache License 2.0 for the
+libraries, or the Elastic License 2.0 for the server and the applications. A commercial licence
+is always offered in addition to that public licence, never instead of it.
 
 ## 5. Patent licence
 

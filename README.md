@@ -5,7 +5,7 @@
 <p align="center">
   <a href="https://github.com/codevibe-technology/codevibe-sign/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/codevibe-technology/codevibe-sign/ci.yml?branch=main&style=flat-square&label=CI&labelColor=0D1B2A" alt="CI"></a>
   <a href="LICENSING.md"><img src="https://img.shields.io/badge/libraries-Apache--2.0-2DD4BF?style=flat-square&labelColor=0D1B2A" alt="Libraries: Apache-2.0"></a>
-  <a href="LICENSING.md"><img src="https://img.shields.io/badge/server%20%26%20app-AGPL--3.0-1B6AE0?style=flat-square&labelColor=0D1B2A" alt="Server and app: AGPL-3.0"></a>
+  <a href="LICENSING.md"><img src="https://img.shields.io/badge/server%20%26%20app-Elastic--2.0-1B6AE0?style=flat-square&labelColor=0D1B2A" alt="Server and app: Elastic License 2.0 (source-available)"></a>
   <img src="https://img.shields.io/badge/Node.js-22%2B-1B6AE0?style=flat-square&labelColor=0D1B2A" alt="Node.js 22+">
   <img src="https://img.shields.io/badge/TypeScript-strict-1B6AE0?style=flat-square&labelColor=0D1B2A" alt="TypeScript">
   <img src="https://img.shields.io/badge/status-pre--release-F5B547?style=flat-square&labelColor=0D1B2A" alt="Status: pre-release">
@@ -204,19 +204,19 @@ the [pricing section](https://sign.codevibe.in/#pricing). More in the
 
 ## Packages
 
-| Package                                                     | Licence    | What it does                                                                                            |
-| ----------------------------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------- |
-| [`codevibe-sign`](packages/codevibe-sign)                   | Apache-2.0 | The library package to install: client, PDF tools, core and React behind subpath imports, plus the CLI. |
-| [`@codevibe_technology/sign-core`](packages/core)           | Apache-2.0 | Domain model and rules: envelopes, routing, reminders, expiry, the audit chain. No I/O.                 |
-| [`@codevibe_technology/sign-pdf`](packages/pdf)             | Apache-2.0 | Draws fields, appends the certificate page, seals and verifies PDFs.                                    |
-| [`@codevibe_technology/sign-client`](packages/client)       | Apache-2.0 | Typed client for the HTTP API, signing sessions and webhook checks. No dependencies.                    |
-| [`@codevibe_technology/sign-react`](packages/react)         | Apache-2.0 | Signature pad, signing view and field placement components.                                             |
-| [`@codevibe_technology/sign-templates`](packages/templates) | Apache-2.0 | Reusable templates with roles, prefilled fields and bulk send from CSV.                                 |
-| [`@codevibe_technology/sign-aadhaar`](packages/aadhaar)     | Apache-2.0 | Aadhaar eSign through a licensed eSign provider (Leegality). Used by the server and the web app.        |
-| [`@codevibe_technology/sign-server`](packages/server)       | AGPL-3.0   | HTTP API and runtime with adapters for storage, files, mail and OTP, and the `start` command.           |
-| [`apps/web`](apps/web)                                      | AGPL-3.0   | The web app: workspaces, sending, templates, bulk send, webhooks, signing page, docs at `/docs`.        |
-| [`apps/server`](apps/server)                                | AGPL-3.0   | Docker image of the standalone service.                                                                 |
-| [`examples/`](examples)                                     | Apache-2.0 | Runnable examples: embedding the server, handling webhooks, a React signing page.                       |
+| Package                                                     | Licence     | What it does                                                                                            |
+| ----------------------------------------------------------- | ----------- | ------------------------------------------------------------------------------------------------------- |
+| [`codevibe-sign`](packages/codevibe-sign)                   | Apache-2.0  | The library package to install: client, PDF tools, core and React behind subpath imports, plus the CLI. |
+| [`@codevibe_technology/sign-core`](packages/core)           | Apache-2.0  | Domain model and rules: envelopes, routing, reminders, expiry, the audit chain. No I/O.                 |
+| [`@codevibe_technology/sign-pdf`](packages/pdf)             | Apache-2.0  | Draws fields, appends the certificate page, seals and verifies PDFs.                                    |
+| [`@codevibe_technology/sign-client`](packages/client)       | Apache-2.0  | Typed client for the HTTP API, signing sessions and webhook checks. No dependencies.                    |
+| [`@codevibe_technology/sign-react`](packages/react)         | Apache-2.0  | Signature pad, signing view and field placement components.                                             |
+| [`@codevibe_technology/sign-templates`](packages/templates) | Apache-2.0  | Reusable templates with roles, prefilled fields and bulk send from CSV.                                 |
+| [`@codevibe_technology/sign-aadhaar`](packages/aadhaar)     | Apache-2.0  | Aadhaar eSign through a licensed eSign provider (Leegality). Used by the server and the web app.        |
+| [`@codevibe_technology/sign-server`](packages/server)       | Elastic-2.0 | HTTP API and runtime with adapters for storage, files, mail and OTP, and the `start` command.           |
+| [`apps/web`](apps/web)                                      | Elastic-2.0 | The web app: workspaces, sending, templates, bulk send, webhooks, signing page, docs at `/docs`.        |
+| [`apps/server`](apps/server)                                | Elastic-2.0 | Docker image of the standalone service.                                                                 |
+| [`examples/`](examples)                                     | Apache-2.0  | Runnable examples: embedding the server, handling webhooks, a React signing page.                       |
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the design.
 
@@ -228,7 +228,7 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the design.
 npx @codevibe_technology/sign-server start --memory
 ```
 
-This runs the server (its own AGPL-3.0 package) with everything in memory: a generated seal
+This runs the server (its own package, under the Elastic License 2.0) with everything in memory: a generated seal
 certificate, emails and one-time codes printed to the terminal, and a fresh API key. Send it a
 PDF with the `curl` command it prints, sign through the link and the code that appear in its
 output, then check the sealed file with `npx codevibe-sign verify signed.pdf`. Nothing is saved
@@ -247,7 +247,7 @@ The [package README](packages/codevibe-sign) lists the CLI commands: `verify`, `
 
 ### Embed the server
 
-The server is a separate package under AGPL-3.0:
+The server is a separate, source-available package under the Elastic License 2.0:
 
 ```sh
 npm i @codevibe_technology/sign-server
@@ -417,17 +417,17 @@ document.
 ## Licensing
 
 <p align="center">
-  <img src=".github/assets/licensing.png" alt="Two licences, kept apart: the libraries are Apache-2.0 and installing codevibe-sign never installs AGPL code; the server and web app are AGPL-3.0, with a commercial licence on request" width="100%">
+  <img src=".github/assets/licensing.png" alt="Two licences, kept apart: the libraries are Apache-2.0 open source and installing codevibe-sign only installs Apache-2.0 code; the server and web app are source-available under the Elastic License 2.0, with a commercial licence on request" width="100%">
 </p>
 
-| You run                                                                                                               | You get                                                                                      | Licence                                     |
-| --------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------- |
-| `npm i codevibe-sign`                                                                                                 | The API client, PDF tools, core rules, React components and the `codevibe-sign` command line | Apache-2.0 only                             |
-| `npm i @codevibe_technology/sign-core` (or `sign-pdf`, `sign-client`, `sign-react`, `sign-templates`, `sign-aadhaar`) | That library                                                                                 | Apache-2.0 only                             |
-| `npm i @codevibe_technology/sign-server` or `npx @codevibe_technology/sign-server start`                              | The HTTP API, the signing runtime and the `codevibe-sign-server` command                     | AGPL-3.0-only, with Apache-2.0 dependencies |
-| The Docker image, or `deploy/`                                                                                        | The standalone service, or the whole web app                                                 | AGPL-3.0-only                               |
+| You run                                                                                                               | You get                                                                                      | Licence                                   |
+| --------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | ----------------------------------------- |
+| `npm i codevibe-sign`                                                                                                 | The API client, PDF tools, core rules, React components and the `codevibe-sign` command line | Apache-2.0 only                           |
+| `npm i @codevibe_technology/sign-core` (or `sign-pdf`, `sign-client`, `sign-react`, `sign-templates`, `sign-aadhaar`) | That library                                                                                 | Apache-2.0 only                           |
+| `npm i @codevibe_technology/sign-server` or `npx @codevibe_technology/sign-server start`                              | The HTTP API, the signing runtime and the `codevibe-sign-server` command                     | Elastic-2.0, with Apache-2.0 dependencies |
+| The Docker image, or `deploy/`                                                                                        | The standalone service, or the whole web app                                                 | Elastic-2.0                               |
 
-Running the unmodified server or app for your own organisation, or calling its API from your own closed-source product, does not require you to publish anything. If the AGPL does not fit how you want to use the server or app, write to hello@codevibe.in about a commercial licence. [LICENSING.md](LICENSING.md) explains it in plain words, and [TRADEMARKS.md](TRADEMARKS.md) covers the Codevibe names and logos.
+The libraries are open source. The server and the web app are source-available under the Elastic License 2.0: you can use, change and self-host them for free, including for your own business, and call the API from your own closed-source product. What you cannot do is offer them to others as a hosted or managed service, get around licence key functionality, or remove the licensing and copyright notices. If that does not fit how you want to use the server or app, write to hello@codevibe.in about a commercial licence. Versions up to 0.1.2 were published under an earlier licence; [LICENSING.md](LICENSING.md#earlier-versions) explains. [LICENSING.md](LICENSING.md) explains it in plain words, and [TRADEMARKS.md](TRADEMARKS.md) covers the Codevibe names and logos.
 
 ## FAQ
 
@@ -462,7 +462,7 @@ No. They open the link in their email and sign in the browser on their phone or 
 <details>
 <summary><b>Can I use it in a closed-source product?</b></summary>
 
-Yes. The libraries are Apache-2.0, and `npm i codevibe-sign` never installs AGPL code. Running the AGPL server as its own service and calling its API keeps your product under any licence you choose. See [Licensing](#licensing).
+Yes. The libraries are Apache-2.0, and `npm i codevibe-sign` only installs Apache-2.0 code. Running the server (Elastic License 2.0) as its own service and calling its API keeps your product under any licence you choose. You cannot offer the server or app itself to others as a hosted service. See [Licensing](#licensing).
 
 </details>
 
@@ -500,9 +500,11 @@ pnpm test
 
 ## Licence
 
-The libraries are Apache-2.0, so you can use them in any product; `npm i codevibe-sign` only
-ever installs Apache-2.0 code. The server and the apps are AGPL-3.0: free to use and self-host,
-and if you offer a modified version to others as a hosted service you share your changes. [LICENSING.md](LICENSING.md) explains it in plain words. The
+The libraries are open source under Apache-2.0, so you can use them in any product;
+`npm i codevibe-sign` only ever installs Apache-2.0 code. The server and the apps are
+source-available under the Elastic License 2.0: free to use, change and self-host, including
+for your own business, but you may not offer them to others as a hosted or managed service.
+[LICENSING.md](LICENSING.md) explains it in plain words. The
 licences do not cover the Codevibe names and logos; see [TRADEMARKS.md](TRADEMARKS.md).
 
 ---
