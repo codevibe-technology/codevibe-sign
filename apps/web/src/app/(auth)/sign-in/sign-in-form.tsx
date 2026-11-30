@@ -3,22 +3,12 @@
 import { MailCheck } from 'lucide-react';
 import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
+import { GoogleSignIn } from '@/components/auth/google-sign-in';
 import { humanCheckHeaders, useHumanCheck } from '@/components/auth/human-check';
 import { PasswordInput } from '@/components/auth/password-input';
 import { Button } from '@/components/ui/button';
 import { Field, Input } from '@/components/ui/field';
 import { authClient } from '@/lib/auth-client';
-
-function GoogleIcon() {
-  return (
-    <svg viewBox="0 0 24 24" className="h-4 w-4" aria-hidden>
-      <path
-        fill="#EA4335"
-        d="M12 10.2v3.9h5.5c-.2 1.3-1.6 3.8-5.5 3.8-3.3 0-6-2.7-6-6.1s2.7-6.1 6-6.1c1.9 0 3.1.8 3.8 1.5l2.6-2.5C16.8 3.2 14.6 2.2 12 2.2 6.6 2.2 2.3 6.6 2.3 12s4.3 9.8 9.7 9.8c5.6 0 9.3-3.9 9.3-9.5 0-.6-.1-1.1-.2-1.6H12z"
-      />
-    </svg>
-  );
-}
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const BAD_EMAIL = 'Enter your work email, for example asha@company.com';
@@ -27,13 +17,14 @@ type Mode = 'password' | 'link';
 
 export function SignInForm({
   next,
-  google,
+  googleClientId = null,
   failed,
   notice,
   humanCheckKey = null,
 }: {
   next: string;
-  google: boolean;
+  /** The Google OAuth client ID when Google sign-in is on; nothing about Google loads without it. */
+  googleClientId?: string | null;
   failed: boolean;
   /** Something that just happened, for example a password that was reset. */
   notice?: string;
@@ -51,6 +42,7 @@ export function SignInForm({
   );
   const [pending, setPending] = useState(false);
   const [sentTo, setSentTo] = useState<string | null>(null);
+  const [googleError, setGoogleError] = useState<string | null>(null);
 
   function switchTo(to: Mode) {
     setMode(to);
@@ -221,21 +213,15 @@ export function SignInForm({
         >
           {mode === 'password' ? 'Email me a link instead' : 'Use my password instead'}
         </Button>
-        {google ? (
-          <Button
-            variant="secondary"
-            className="w-full"
-            onClick={() =>
-              void authClient.signIn.social({
-                provider: 'google',
-                callbackURL: next,
-                newUserCallbackURL: next,
-                errorCallbackURL: '/sign-in?error=google',
-              })
-            }
-          >
-            <GoogleIcon /> Continue with Google
-          </Button>
+        {googleClientId ? (
+          <div className="space-y-1.5">
+            <GoogleSignIn clientId={googleClientId} next={next} onError={setGoogleError} />
+            {googleError ? (
+              <p className="text-sm text-danger" role="alert">
+                {googleError}
+              </p>
+            ) : null}
+          </div>
         ) : null}
       </div>
       <p className="text-center text-[13px] text-muted">

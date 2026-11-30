@@ -50,7 +50,7 @@ describe('the human check on sign-in', () => {
     const turnstile = fakeTurnstile();
     const user = userEvent.setup();
     client.signIn.email.mockResolvedValue({ error: { status: 401, message: 'nope' } });
-    render(<SignInForm next="/dashboard" google={false} failed={false} humanCheckKey="site" />);
+    render(<SignInForm next="/dashboard" failed={false} humanCheckKey="site" />);
     await waitFor(() => expect(turnstile.render).toHaveBeenCalled());
     expect(vi.mocked(turnstile.render).mock.calls[0]![1]).toMatchObject({
       sitekey: 'site',
@@ -79,7 +79,7 @@ describe('the human check on sign-in', () => {
     fakeTurnstile();
     const user = userEvent.setup();
     client.signIn.magicLink.mockResolvedValue({ error: null });
-    render(<SignInForm next="/dashboard" google={false} failed={false} humanCheckKey="site" />);
+    render(<SignInForm next="/dashboard" failed={false} humanCheckKey="site" />);
     await user.click(screen.getByRole('button', { name: 'Email me a link instead' }));
     await user.type(screen.getByLabelText('Work email'), 'asha@example.com');
     await user.click(screen.getByRole('button', { name: 'Email me a sign-in link' }));
@@ -94,7 +94,7 @@ describe('the human check on sign-in', () => {
     fakeTurnstile('error');
     const user = userEvent.setup();
     client.signIn.email.mockReset();
-    render(<SignInForm next="/dashboard" google={false} failed={false} humanCheckKey="site" />);
+    render(<SignInForm next="/dashboard" failed={false} humanCheckKey="site" />);
     await user.type(screen.getByLabelText('Work email'), 'asha@example.com');
     await user.type(screen.getByLabelText('Password'), 'mango-river-lantern');
     await user.click(screen.getByRole('button', { name: 'Sign in' }));

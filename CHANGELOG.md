@@ -9,6 +9,17 @@ full; GitHub releases carry the same notes. You can read this page on the
 Releases follow [semantic versioning](https://semver.org/). Before 1.0, a breaking change bumps
 the minor version and says so in its first line.
 
+## Unreleased
+
+### In the web app
+
+- Google sign-in follows Google's current button design, shows "Continue as <name>" when
+  Google's script loads, and offers Google One Tap on the sign-in page. One Tap and the
+  personalised button send a Google ID token that the server checks (signature, audience,
+  issuer, expiry) before signing in, with the same account rules as the Google redirect flow.
+  Installs without Google keys load nothing from Google. Self-hosters with Google sign-in
+  should add `https://<SIGN_HOST>` under Authorized JavaScript origins in their OAuth client.
+
 ## 0.1.2 (30 November 2026)
 
 ### Website and docs

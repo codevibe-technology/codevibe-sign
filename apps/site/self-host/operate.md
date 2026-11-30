@@ -57,10 +57,24 @@ A setting that is set but malformed is named in the logs and in `/api/health`.
 | `MAIL_TRANSPORT`                                   | An SMTP URL such as `smtps://user:password@smtp.example.com:465`, or `graph` for Microsoft 365. Nothing is sent until it is set.                                                                     |
 | `MAIL_FROM`                                        | The sender people see, for example `Your Company <no-reply@example.com>`.                                                                                                                            |
 | `MS_TENANT_ID`, `MS_CLIENT_ID`, `MS_CLIENT_SECRET` | The Microsoft 365 app registration, with `MAIL_TRANSPORT=graph`.                                                                                                                                     |
-| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`         | Optional **Continue with Google**. Redirect URI: `https://<SIGN_HOST>/api/auth/callback/google`.                                                                                                     |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`         | Optional **Continue with Google** and Google One Tap. Redirect URI: `https://<SIGN_HOST>/api/auth/callback/google`; JavaScript origin: `https://<SIGN_HOST>`. See below.                             |
 | `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`       | Optional Cloudflare Turnstile bot check on sign-in, forgot password, the invitation password step and installation help booking. Off while both are empty. Use a **Managed** widget for `SIGN_HOST`. |
 | `SESSION_IDLE_MINUTES`                             | Signs people out of the app after this many minutes without activity in any tab, with a warning two minutes before. Default `30`; `0` turns idle sign-out off. At most `1440`.                       |
 | `SESSION_MAX_HOURS`                                | The longest one sign-in lasts, however active. Default `12`, so everyone signs in once a day; at most `720` (30 days).                                                                               |
+
+**Google sign-in.** In Google Cloud console, under **APIs & Services > Credentials**, create an
+OAuth client of type **Web application** and add both:
+
+- **Authorized JavaScript origins:** `https://<SIGN_HOST>` (no path, no trailing slash). The
+  personalised button ("Continue as ...") and One Tap run on the sign-in page itself, and
+  Google only answers pages from an origin listed here.
+- **Authorized redirect URIs:** `https://<SIGN_HOST>/api/auth/callback/google`, for the
+  redirect flow the button falls back to when Google's script cannot load.
+
+Then set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` and restart. The client ID is sent to the
+browser (it is public by design); the secret never is. With either value empty, the sign-in
+page loads nothing from Google. If you serve the app on another domain as well, add that origin
+and redirect URI too.
 
 The server enforces both limits, not only the browser: a session idle longer than
 `SESSION_IDLE_MINUTES`, or older than `SESSION_MAX_HOURS`, is refused and deleted, so a copied
