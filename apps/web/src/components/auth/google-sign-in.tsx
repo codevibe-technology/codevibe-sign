@@ -161,7 +161,7 @@ export function GoogleSignIn({
       provider: 'google',
       callbackURL: next,
       newUserCallbackURL: next,
-      errorCallbackURL: '/sign-in?error=google',
+      errorCallbackURL: '/sign-in?via=google',
     });
     if (result?.error) {
       setPending(false);

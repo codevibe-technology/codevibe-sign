@@ -67,7 +67,7 @@ describe('GoogleSignIn', () => {
       provider: 'google',
       callbackURL: '/dashboard/acme',
       newUserCallbackURL: '/dashboard/acme',
-      errorCallbackURL: '/sign-in?error=google',
+      errorCallbackURL: '/sign-in?via=google',
     });
     expect(screen.getByRole('button', { name: 'Opening Google…' })).toBeDisabled();
   });

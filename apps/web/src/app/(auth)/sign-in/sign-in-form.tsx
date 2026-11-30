@@ -15,10 +15,14 @@ const BAD_EMAIL = 'Enter your work email, for example asha@company.com';
 
 type Mode = 'password' | 'link';
 
+const GOOGLE_FAILED =
+  'Google sign-in did not finish. Try again, or use your password or a sign-in link.';
+
 export function SignInForm({
   next,
   googleClientId = null,
   failed,
+  googleFailed = false,
   notice,
   humanCheckKey = null,
 }: {
@@ -26,6 +30,8 @@ export function SignInForm({
   /** The Google OAuth client ID when Google sign-in is on; nothing about Google loads without it. */
   googleClientId?: string | null;
   failed: boolean;
+  /** Google sign-in just failed or was cancelled, so say that instead of the link message. */
+  googleFailed?: boolean;
   /** Something that just happened, for example a password that was reset. */
   notice?: string;
   /** The Turnstile site key, when the install asks for a human check. */
@@ -38,11 +44,15 @@ export function SignInForm({
   const [errors, setErrors] = useState<{ email?: string; password?: string }>(
     failed
       ? { email: 'That sign-in link has expired or was already used. Ask for a new one.' }
-      : {},
+      : googleFailed && !googleClientId
+        ? { email: GOOGLE_FAILED }
+        : {},
   );
   const [pending, setPending] = useState(false);
   const [sentTo, setSentTo] = useState<string | null>(null);
-  const [googleError, setGoogleError] = useState<string | null>(null);
+  const [googleError, setGoogleError] = useState<string | null>(
+    googleFailed && googleClientId ? GOOGLE_FAILED : null,
+  );
 
   function switchTo(to: Mode) {
     setMode(to);

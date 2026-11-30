@@ -18,6 +18,10 @@ export default async function SignInPage({
   const params = await searchParams;
   const next = safeNext(params.next);
   if (await getSessionUser()) redirect(next);
+  // A failed Google redirect comes back with via=google (Better Auth adds its own error code);
+  // any other error is a dead sign-in link.
+  const errorCodes = ([] as string[]).concat(params.error ?? []);
+  const googleFailed = params.via === 'google' || errorCodes.includes('google');
   const notice =
     params.reset !== undefined
       ? 'Your password was changed. Sign in with the new one.'
@@ -32,7 +36,8 @@ export default async function SignInPage({
       <SignInForm
         next={next}
         googleClientId={googleClientId(env())}
-        failed={params.error !== undefined}
+        failed={!googleFailed && errorCodes.length > 0}
+        googleFailed={googleFailed}
         humanCheckKey={turnstileSiteKey()}
         {...(notice ? { notice } : {})}
       />
