@@ -176,7 +176,10 @@ Better Auth runs at `/api/auth/*` with:
   the common-password check on every new password, and a pause on an address after five wrong
   passwords in fifteen minutes. See "Passwords for senders" in the threat model.
 - **Google** when `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are set; the button is hidden
-  otherwise.
+  otherwise. The sign-in page then loads Google Identity Services for the personalised button
+  and One Tap, which post a Google ID token to `/api/auth/one-tap/callback` (Better Auth's
+  `oneTap` plugin checks signature, audience, issuer and expiry). If the script cannot load,
+  the button uses the redirect flow (`/api/auth/sign-in/social`).
 - Database sessions in an HttpOnly, `SameSite=Lax`, `Secure` (on https) cookie. Telemetry is
   off. Sessions end after `SESSION_IDLE_MINUTES` without activity (default 30, `0` off) and
   `SESSION_MAX_HOURS` after sign-in however active (default 12):

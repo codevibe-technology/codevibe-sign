@@ -4,7 +4,7 @@ import { AuthFrame } from '@/components/shell/status-page';
 import { signOutNotice } from '@/lib/idle-sign-out';
 import { safeNext } from '@/lib/safe-next';
 import { getSessionUser } from '@/server/auth/session';
-import { env, googleEnabled } from '@/server/env';
+import { env, googleClientId } from '@/server/env';
 import { turnstileSiteKey } from '@/server/human-check';
 import { SignInForm } from './sign-in-form';
 
@@ -31,7 +31,7 @@ export default async function SignInPage({
       </p>
       <SignInForm
         next={next}
-        google={googleEnabled(env())}
+        googleClientId={googleClientId(env())}
         failed={params.error !== undefined}
         humanCheckKey={turnstileSiteKey()}
         {...(notice ? { notice } : {})}

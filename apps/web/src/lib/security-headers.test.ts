@@ -17,27 +17,51 @@ describe('contentSecurityPolicy', () => {
     expect(policy.get('base-uri')).toEqual(["'self'"]);
     expect(policy.get('frame-ancestors')).toEqual(["'none'"]);
     expect(policy.get('form-action')).toEqual(["'self'"]);
-    expect(policy.get('connect-src')).toEqual(["'self'"]);
+    expect(policy.get('connect-src')).toEqual(["'self'", 'https://accounts.google.com/gsi/']);
     const foreign = policy.get('script-src')!.filter((source) => /^https?:|^\*/.test(source));
-    expect(foreign).toEqual(['https://checkout.razorpay.com', 'https://challenges.cloudflare.com']);
+    expect(foreign).toEqual([
+      'https://checkout.razorpay.com',
+      'https://challenges.cloudflare.com',
+      'https://accounts.google.com/gsi/client',
+    ]);
   });
 
-  it('lets Razorpay Checkout and Turnstile open their frames and nothing else', () => {
+  it('lets Razorpay Checkout, Turnstile and Google sign-in open their frames and nothing else', () => {
     const policy = directives(contentSecurityPolicy({ development: false }));
     expect(policy.get('frame-src')).toEqual([
       "'self'",
       'https://api.razorpay.com',
       'https://checkout.razorpay.com',
       'https://challenges.cloudflare.com',
+      'https://accounts.google.com/gsi/',
     ]);
-    expect(policy.get('connect-src')).toEqual(["'self'"]);
     expect(policy.get('img-src')!.some((source) => source.includes('razorpay'))).toBe(false);
   });
 
   it('takes fonts and styles from the app itself, with no font service', () => {
     const policy = directives(contentSecurityPolicy({ development: false }));
     expect(policy.get('font-src')).toEqual(["'self'", 'data:']);
-    expect(policy.get('style-src')).toEqual(["'self'", "'unsafe-inline'"]);
+    expect(policy.get('style-src')).toEqual([
+      "'self'",
+      "'unsafe-inline'",
+      'https://accounts.google.com/gsi/style',
+    ]);
+  });
+
+  it('gives Google Identity Services exactly the paths Google documents, nothing wider', () => {
+    const policy = directives(contentSecurityPolicy({ development: false }));
+    expect(policy.get('script-src')).toContain('https://accounts.google.com/gsi/client');
+    expect(policy.get('frame-src')).toContain('https://accounts.google.com/gsi/');
+    expect(policy.get('connect-src')).toContain('https://accounts.google.com/gsi/');
+    expect(policy.get('style-src')).toContain('https://accounts.google.com/gsi/style');
+    const all = [...policy.values()].flat();
+    expect(all.filter((source) => source.includes('google.com'))).toEqual([
+      'https://accounts.google.com/gsi/client',
+      'https://accounts.google.com/gsi/style',
+      'https://accounts.google.com/gsi/',
+      'https://accounts.google.com/gsi/',
+    ]);
+    expect(all.some((source) => source === 'https://accounts.google.com')).toBe(false);
   });
 
   it('allows eval only in development, where the dev server needs it', () => {
@@ -62,6 +86,14 @@ describe('headerRules', () => {
     expect(valueFor('/:path*', 'X-Content-Type-Options')).toBe('nosniff');
     expect(valueFor('/:path*', 'X-Frame-Options')).toBe('DENY');
     expect(valueFor('/:path*', 'Strict-Transport-Security')).toBe('max-age=31536000');
+  });
+
+  it('allows FedCM (One Tap) on our own pages and keeps camera, microphone and location off', () => {
+    const policy = valueFor('/:path*', 'Permissions-Policy')!;
+    expect(policy).toContain('identity-credentials-get=(self)');
+    expect(policy).toContain('camera=()');
+    expect(policy).toContain('microphone=()');
+    expect(policy).toContain('geolocation=()');
   });
 
   it('leaves HSTS out in development', () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { appSessionPolicy, parseEnv } from './env';
+import { appSessionPolicy, googleClientId, parseEnv } from './env';
 
 const required = {
   DATABASE_URL: 'postgres://sign:pw@localhost:5432/sign',
@@ -153,5 +153,15 @@ describe('parseEnv session settings', () => {
     expect(problems({ ...required, SESSION_MAX_HOURS: '1000' })).toContain(
       'SESSION_MAX_HOURS must be at most 720',
     );
+  });
+});
+
+describe('googleClientId', () => {
+  it('is the client ID only when both Google settings are set, and never the secret', () => {
+    const both = parseEnv({ ...required, GOOGLE_CLIENT_ID: 'id-1', GOOGLE_CLIENT_SECRET: 'sec-1' });
+    expect(googleClientId(both)).toBe('id-1');
+    expect(googleClientId(parseEnv({ ...required, GOOGLE_CLIENT_ID: 'id-1' }))).toBeNull();
+    expect(googleClientId(parseEnv({ ...required, GOOGLE_CLIENT_SECRET: 'sec-1' }))).toBeNull();
+    expect(googleClientId(parseEnv(required))).toBeNull();
   });
 });
