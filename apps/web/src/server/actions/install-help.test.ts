@@ -2,8 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const state = vi.hoisted(() => ({
   human: { ok: true } as
-    | { ok: true }
-    | { ok: false; reason: 'missing' | 'rejected' | 'unavailable' },
+    { ok: true } | { ok: false; reason: 'missing' | 'rejected' | 'unavailable' },
   tokens: [] as (string | null | undefined)[],
   created: 0,
 }));

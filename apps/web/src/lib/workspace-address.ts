@@ -52,13 +52,7 @@ export const RESERVED_ADDRESSES: ReadonlySet<string> = new Set([
 ]);
 
 export type AddressProblem =
-  | 'empty'
-  | 'short'
-  | 'long'
-  | 'chars'
-  | 'edges'
-  | 'hyphens'
-  | 'reserved';
+  'empty' | 'short' | 'long' | 'chars' | 'edges' | 'hyphens' | 'reserved';
 
 export type AddressFormat = { ok: true } | { ok: false; problem: AddressProblem; message: string };
 

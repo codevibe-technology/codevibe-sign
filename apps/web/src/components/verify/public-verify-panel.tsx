@@ -72,8 +72,7 @@ const postFile: Check = async (file) => {
   try {
     const response = await fetch('/api/verify', { method: 'POST', body: form });
     const body = (await response.json()) as
-      | { ok: true; data: PublicOutcome }
-      | { ok: false; error: string };
+      { ok: true; data: PublicOutcome } | { ok: false; error: string };
     return body;
   } catch {
     return {

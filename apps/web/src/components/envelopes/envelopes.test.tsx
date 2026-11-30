@@ -22,9 +22,8 @@ vi.mock('sonner', () => ({ toast: mocks.toast }));
 
 const { EnvelopesTable } = await import('./envelopes-table');
 const { VerifyPanel } = await import('./verify-panel');
-const { CertificateCard, DocumentsCard, RecipientsCard, SealBadge, Timeline } = await import(
-  './envelope-detail'
-);
+const { CertificateCard, DocumentsCard, RecipientsCard, SealBadge, Timeline } =
+  await import('./envelope-detail');
 
 const row = (patch: Partial<EnvelopeSummary>): EnvelopeSummary => ({
   id: 'env_1',

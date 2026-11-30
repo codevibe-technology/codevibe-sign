@@ -127,12 +127,7 @@ export async function sendPasswordChanged(mailer: Mailer, to: string, signInUrl:
 }
 
 export type TransferMailKind =
-  | 'offered'
-  | 'started'
-  | 'accepted_owner'
-  | 'accepted_recipient'
-  | 'declined'
-  | 'cancelled';
+  'offered' | 'started' | 'accepted_owner' | 'accepted_recipient' | 'declined' | 'cancelled';
 
 /**
  * The emails of a workspace transfer, to whichever side `kind` is for. `url` is where that

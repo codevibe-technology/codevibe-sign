@@ -575,9 +575,8 @@ describe.skipIf(!url)('subscriptions against PostgreSQL', () => {
 
   describe('actions', () => {
     it('refuse members and viewers, other workspaces and self-hosted installs', async () => {
-      const { startSubscriptionAction, scheduleCancelAction } = await import(
-        '@/server/actions/subscriptions'
-      );
+      const { startSubscriptionAction, scheduleCancelAction } =
+        await import('@/server/actions/subscriptions');
       const ws = await workspace();
       const other = await workspace();
       const memberId = randomUUID();

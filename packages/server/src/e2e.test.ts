@@ -117,17 +117,7 @@ describe('end to end with @codevibe_technology/sign-pdf', () => {
 
   it('seals a document whose signers write their names in Indian scripts and Arabic', async () => {
     const h = realHarness();
-    const names = [
-      'आशा राव',
-      'தமிழ்செல்வி',
-      'ಕಾವ್ಯ',
-      'മീര',
-      'রাহুল',
-      'ગીતા',
-      'ਹਰਪ੍ਰੀਤ',
-      'ଅନିତା',
-      'علی',
-    ];
+    const names = ['आशा राव', 'தமிழ்செல்வி', 'ಕಾವ್ಯ', 'മീര', 'রাহুল', 'ગીતા', 'ਹਰਪ੍ਰੀਤ', 'ଅନିତା', 'علی'];
     const created = await h.call('POST', '/v1/envelopes', {
       body: {
         title: 'नियुक्ति पत्र',

@@ -78,9 +78,7 @@ export function invoiceEmail(
 }
 
 export type SubscriptionMailKind =
-  | 'subscription_reminder'
-  | 'subscription_grace'
-  | 'subscription_ended';
+  'subscription_reminder' | 'subscription_grace' | 'subscription_ended';
 
 /** A notice about the account's Cloud term, to its owner and billing contact. */
 export function subscriptionEmail(

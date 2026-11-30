@@ -29,7 +29,7 @@ function rgbaRows(width: number, height: number, filter = 0): Buffer {
 function chunkTypes(bytes: Uint8Array): string[] {
   const buffer = Buffer.from(bytes);
   const types: string[] = [];
-  for (let offset = 8; offset < buffer.length; ) {
+  for (let offset = 8; offset < buffer.length;) {
     const length = buffer.readUInt32BE(offset);
     types.push(buffer.toString('latin1', offset + 4, offset + 8));
     offset += 12 + length;

@@ -5,12 +5,7 @@ import type { ContentfulStatusCode } from 'hono/utils/http-status';
 
 /** Codes the HTTP layer adds on top of the domain codes from core. */
 export type HttpErrorCode =
-  | SignErrorCode
-  | 'UNAUTHORIZED'
-  | 'FORBIDDEN'
-  | 'NOT_FOUND'
-  | 'CONFLICT'
-  | 'INTERNAL';
+  SignErrorCode | 'UNAUTHORIZED' | 'FORBIDDEN' | 'NOT_FOUND' | 'CONFLICT' | 'INTERNAL';
 
 export interface ErrorBody {
   error: { code: HttpErrorCode; message: string; details?: Record<string, unknown> };
