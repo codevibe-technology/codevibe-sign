@@ -65,9 +65,9 @@
     "@codevibe_technology/sign-aadhaar": "workspace:*",
     "@codevibe_technology/sign-core": "workspace:*",
     "@codevibe_technology/sign-pdf": "workspace:*",
-    "@hono/node-server": "2.1.6",
-    "hono": "4.13.17",
-    "nodemailer": "10.3.1",
+    "@hono/node-server": "2.1.11",
+    "hono": "4.13.23",
+    "nodemailer": "10.6.2",
     "postgres": "3.4.9"
   },
   "devDependencies": {
@@ -76,7 +76,7 @@
     "@types/nodemailer": "8.0.2",
     "ajv": "8.20.0",
     "ajv-formats": "3.0.1",
-    "node-forge": "1.4.3",
+    "node-forge": "1.4.4",
     "pdf-lib": "1.17.1",
     "yaml": "2.9.1"
   }

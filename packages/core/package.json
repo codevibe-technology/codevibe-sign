@@ -58,6 +58,6 @@
   },
   "devDependencies": {
     "@types/node": "22.19.1",
-    "fast-check": "4.10.1"
+    "fast-check": "4.11.0"
   }
 }
