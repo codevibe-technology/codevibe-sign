@@ -9,11 +9,13 @@ full; GitHub releases carry the same notes. You can read this page on the
 Releases follow [semantic versioning](https://semver.org/). Before 1.0, a breaking change bumps
 the minor version and says so in its first line.
 
+<!-- #region releases -->
+
 ## Unreleased
 
 ### In the web app
 
-- Google sign-in follows Google's current button design, shows "Continue as <name>" when
+- Google sign-in follows Google's current button design, shows "Continue as" with the person's name when
   Google's script loads, and offers Google One Tap on the sign-in page. One Tap and the
   personalised button send a Google ID token that the server checks (signature, audience,
   issuer, expiry) before signing in, with the same account rules as the Google redirect flow.
@@ -21,6 +23,11 @@ the minor version and says so in its first line.
   should add `https://<SIGN_HOST>` under Authorized JavaScript origins in their OAuth client.
 - When Google sign-in fails or is cancelled, the sign-in page now says Google sign-in did not
   finish, under the Google button. It used to say the sign-in link had expired.
+
+### Docs
+
+- The docs changelog page shows the release notes for every version, taken from this file, so
+  it no longer falls behind.
 
 ## 0.1.2 (30 November 2026)
 
@@ -202,6 +209,8 @@ the minor version and says so in its first line.
 - The home page share card uses the hero's headline and claims in Space Grotesk and Inter, with
   the current dashboard.
 - The docs share card is redrawn in the light style of the site.
+
+<!-- #endregion releases -->
 
 ---
 

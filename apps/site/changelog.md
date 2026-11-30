@@ -9,11 +9,9 @@ description: "Release notes for every Codevibe Sign version and package: what ch
 import { GITHUB_URL } from './.vitepress/site';
 </script>
 
-The first release is 0.1.0. All eight packages share one version number and are released
-together. Their APIs may change in a minor release before 1.0.
-
-Each package keeps its own `CHANGELOG.md`, written by changesets at release time. Release notes
-will also be published on <a :href="`${GITHUB_URL}/releases`">GitHub releases</a>.
+All eight packages share one version number and are released together. Their APIs may change in
+a minor release before 1.0. The notes below are the project's `CHANGELOG.md`; each package also
+keeps its own, and every release is on <a :href="`${GITHUB_URL}/releases`">GitHub releases</a>.
 
 How entries are written:
 
@@ -21,3 +19,5 @@ How entries are written:
 - Breaking changes say so in the first line and explain the migration.
 - Security fixes are marked as such once the fix is released.
 - Releases follow semantic versioning; before 1.0, breaking changes bump the minor version.
+
+<!--@include: ../../CHANGELOG.md#releases-->
