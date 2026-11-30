@@ -43,7 +43,7 @@ beforeEach(() => {
 
 describe('SignInForm', () => {
   const form = (props: Partial<Parameters<typeof SignInForm>[0]> = {}) =>
-    render(<SignInForm next="/dashboard" google={false} failed={false} {...props} />);
+    render(<SignInForm next="/dashboard" failed={false} {...props} />);
 
   it('signs in with an email and password and goes on to the dashboard', async () => {
     const user = userEvent.setup();

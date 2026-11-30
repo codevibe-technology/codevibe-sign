@@ -1,6 +1,7 @@
 import type { BetterAuthOptions } from 'better-auth';
 import { nextCookies } from 'better-auth/next-js';
 import { magicLink } from 'better-auth/plugins/magic-link';
+import { oneTap } from 'better-auth/plugins/one-tap';
 import { Kysely } from 'kysely';
 import { PostgresJSDialect } from 'kysely-postgres-js';
 import type postgres from 'postgres';
@@ -23,6 +24,12 @@ export interface AuthConfigInput {
 
 /** A reset link is as good as the password, so it does not live long. */
 export const RESET_LINK_MINUTES = 30;
+
+/**
+ * How often one address may post a Google ID token: the same pace the library already sets for
+ * the other sign-in routes (3 in 10 seconds).
+ */
+export const ONE_TAP_RATE_LIMIT = { window: 10, max: 3 } as const;
 
 const timestamps = { createdAt: 'created_at', updatedAt: 'updated_at' } as const;
 
@@ -106,6 +113,9 @@ export function authOptions(input: AuthConfigInput) {
     socialProviders: input.google
       ? { google: { clientId: input.google.clientId, clientSecret: input.google.clientSecret } }
       : {},
+    // Without this the One Tap route would fall under the library's general limit (100 in 10
+    // seconds) instead of the sign-in one. The limiter itself stays on in production only.
+    rateLimit: { customRules: { '/one-tap/callback': ONE_TAP_RATE_LIMIT } },
     advanced: {
       cookiePrefix: 'cvs',
       useSecureCookies: input.appUrl.startsWith('https://'),
@@ -116,6 +126,11 @@ export function authOptions(input: AuthConfigInput) {
         storeToken: 'hashed',
         sendMagicLink: ({ email, url }) => input.sendMagicLink(email, url),
       }),
+      // Google One Tap and the personalised Google button post a Google ID token here. The
+      // library checks its signature, audience (our client ID), issuer and expiry, then signs in
+      // or creates the account exactly as the Google redirect flow does (same provider, same
+      // account linking, sign-up allowed). Only present when Google sign-in is configured.
+      ...(input.google ? [oneTap()] : []),
       // Lets a server action that changes the session (a new password) set its cookie.
       nextCookies(),
     ],

@@ -294,6 +294,16 @@ hostile caller. Templates are sender routes and follow the envelope rules.
   `Referrer-Policy: no-referrer` on the signing link, page and API (`src/lib/security-headers.ts`).
   Inline scripts and styles stay allowed because Next.js needs them, so the policy limits where
   injected markup could load code from or send data to; it does not replace output encoding.
+  The named outside sources are Razorpay Checkout, Cloudflare Turnstile and Google Identity
+  Services (`https://accounts.google.com/gsi/` only, for the Google button and One Tap).
+- **Google sign-in and One Tap.** When an install sets Google keys, the sign-in page loads
+  Google Identity Services and may post a Google ID token to `/api/auth/one-tap/callback`.
+  Better Auth checks the token's signature, audience (the install's client ID), issuer and
+  expiry before it signs anyone in, and creates or links accounts by the same rules as the
+  Google redirect flow. The route is not behind the human check: a token Google signed for this
+  client ID already needs a real Google sign-in, and the One Tap prompt cannot wait for a
+  Turnstile challenge. It is rate limited per IP address like the other sign-in routes (3 in 10
+  seconds) and has no password, so the password lockout does not apply.
 - **Sign-in links.** The web app sends one address at most five sign-in links in fifteen
   minutes, so the form cannot be used to flood an inbox (`src/server/auth/magic-link-limit.ts`).
   The count is kept in memory per process.

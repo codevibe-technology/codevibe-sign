@@ -145,3 +145,10 @@ export const appSessionPolicy = (config: Env) =>
 
 export const googleEnabled = (config: Env) =>
   Boolean(config.GOOGLE_CLIENT_ID && config.GOOGLE_CLIENT_SECRET);
+
+/**
+ * The Google OAuth client ID for the browser (the sign-in button and One Tap), or null when
+ * Google sign-in is off. The ID is public by design; the client secret never leaves the server.
+ */
+export const googleClientId = (config: Env): string | null =>
+  googleEnabled(config) ? config.GOOGLE_CLIENT_ID! : null;

@@ -58,14 +58,15 @@ describe('guardHumans', () => {
     expect((await down.json()).message).toContain('Wait a few seconds');
   });
 
-  it('leaves sessions, sign-out, link visits and Google sign-in alone', async () => {
+  it('leaves sessions, sign-out, link visits, Google sign-in and One Tap alone', async () => {
     const { guarded, handler, check } = setup(passIfToken);
     await guarded(new Request('https://sign.example.com/api/auth/get-session'));
     await guarded(new Request('https://sign.example.com/api/auth/magic-link/verify?token=x'));
     await guarded(post('/sign-out'));
     await guarded(post('/sign-in/social'));
+    await guarded(post('/one-tap/callback'));
     await guarded(post('/reset-password'));
-    expect(handler).toHaveBeenCalledTimes(5);
+    expect(handler).toHaveBeenCalledTimes(6);
     expect(check).not.toHaveBeenCalled();
   });
 

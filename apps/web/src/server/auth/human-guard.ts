@@ -7,6 +7,11 @@ type Check = (token: string | null, request: Request) => Promise<HumanCheck>;
 /**
  * The auth routes anyone can call that sign someone in, or send an email or create an account
  * for an address the caller types in. Matched on the path after `/api/auth`.
+ *
+ * Google sign-in is left out on purpose: the redirect flow proves the person at Google, and
+ * `/one-tap/callback` only accepts an ID token Google signed for this install's client ID,
+ * which already takes a real Google sign-in. The One Tap prompt also could not wait for a
+ * challenge. That route has its own rate limit instead (`ONE_TAP_RATE_LIMIT`).
  */
 export const HUMAN_CHECKED_PATHS = [
   '/sign-in/email',
