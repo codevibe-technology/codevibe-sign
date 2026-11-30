@@ -237,9 +237,9 @@ describe('the typefaces', () => {
     for (const [, , file] of faces)
       expect(existsSync(join(site, 'public/fonts', file!))).toBe(true);
     expect(style).toMatch(/font-display: swap/);
-    expect(style).toContain("--vp-font-family-base: 'Inter',");
-    expect(style).toContain("--vp-font-family-heading: 'Space Grotesk', 'Space Grotesk Fallback',");
-    expect(style).toContain("--vp-font-family-mono: 'JetBrains Mono', 'JetBrains Mono Fallback',");
+    expect(style).toMatch(/--vp-font-family-base:\s+'Inter',/);
+    expect(style).toMatch(/--vp-font-family-heading:\s+'Space Grotesk', 'Space Grotesk Fallback',/);
+    expect(style).toMatch(/--vp-font-family-mono:\s+'JetBrains Mono', 'JetBrains Mono Fallback',/);
     expect([...BRAND_FONTS].sort()).toEqual(['Inter', 'JetBrains Mono', 'Space Grotesk']);
   });
 
