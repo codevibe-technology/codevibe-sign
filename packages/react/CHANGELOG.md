@@ -1,5 +1,11 @@
 # @codevibe_technology/sign-react
 
+## 0.2.0
+
+### Patch Changes
+
+- @codevibe_technology/sign-core@0.2.0
+
 ## 0.1.2
 
 ### Patch Changes

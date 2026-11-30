@@ -1,5 +1,13 @@
 # codevibe-sign
 
+## 0.2.0
+
+### Patch Changes
+
+- @codevibe_technology/sign-client@0.2.0
+  - @codevibe_technology/sign-core@0.2.0
+  - @codevibe_technology/sign-pdf@0.2.0
+
 ## 0.1.2
 
 ### Patch Changes
