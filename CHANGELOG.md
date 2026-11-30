@@ -11,7 +11,7 @@ the minor version and says so in its first line.
 
 <!-- #region releases -->
 
-## Unreleased
+## 0.2.0 (1 December 2026)
 
 Breaking for 0.2.0: the server and the web app move from AGPL-3.0 to the Elastic License 2.0.
 
