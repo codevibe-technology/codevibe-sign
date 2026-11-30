@@ -264,18 +264,16 @@ export default defineConfigWithTheme<DefaultTheme.Config & { searchStart: Search
     ['link', { rel: 'apple-touch-icon', href: `${BASE}apple-touch-icon.png` }],
     ['link', { rel: 'manifest', href: `${BASE}site.webmanifest` }],
     ['meta', { name: 'theme-color', content: '#0D1B2A' }],
-    ...preloadedFonts.map(
-      (name): HeadConfig => [
-        'link',
-        {
-          rel: 'preload',
-          href: `${BASE}fonts/${name}.woff2`,
-          as: 'font',
-          type: 'font/woff2',
-          crossorigin: '',
-        },
-      ],
-    ),
+    ...preloadedFonts.map((name): HeadConfig => [
+      'link',
+      {
+        rel: 'preload',
+        href: `${BASE}fonts/${name}.woff2`,
+        as: 'font',
+        type: 'font/woff2',
+        crossorigin: '',
+      },
+    ]),
     ['meta', { property: 'og:type', content: 'website' }],
     ['meta', { property: 'og:site_name', content: SITE_NAME }],
     ['meta', { property: 'og:image', content: new URL(OG_IMAGE.slice(1), DOCS_URL).href }],

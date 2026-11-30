@@ -1,7 +1,6 @@
 /** What one open tab of the app tells the others about the shared session. */
 export type SessionMessage =
-  | { type: 'activity'; at: number }
-  | { type: 'signed-out'; reason: SignOutReason };
+  { type: 'activity'; at: number } | { type: 'signed-out'; reason: SignOutReason };
 
 /** Idle time ran out, the server ended the session, or the person chose to sign out. */
 export type SignOutReason = 'idle' | 'ended' | 'chosen';

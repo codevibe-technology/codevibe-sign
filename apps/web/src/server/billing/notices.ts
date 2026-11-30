@@ -9,11 +9,7 @@ type Sql = postgres.Sql | postgres.TransactionSql;
 
 /** Things about money the operator has to look at by hand. */
 export type OperatorNoticeKind =
-  | 'payment_unapplied'
-  | 'payment_refunded'
-  | 'refund_started'
-  | 'payment_disputed'
-  | 'dispute_lost';
+  'payment_unapplied' | 'payment_refunded' | 'refund_started' | 'payment_disputed' | 'dispute_lost';
 
 export type NoticeData = Record<string, string | number | boolean | null>;
 

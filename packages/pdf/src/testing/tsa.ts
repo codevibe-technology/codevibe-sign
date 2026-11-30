@@ -23,13 +23,7 @@ type Asn1 = forge.asn1.Asn1;
 
 /** How the fake authority answers. Everything but `ok` is a failure the client must catch. */
 export type FakeTsaMode =
-  | 'ok'
-  | 'rejected'
-  | 'wrong-nonce'
-  | 'wrong-imprint'
-  | 'bad-signature'
-  | 'http-error'
-  | 'garbage';
+  'ok' | 'rejected' | 'wrong-nonce' | 'wrong-imprint' | 'bad-signature' | 'http-error' | 'garbage';
 
 export interface FakeTsa {
   url: string;

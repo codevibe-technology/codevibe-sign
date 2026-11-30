@@ -337,7 +337,8 @@ p {
 
 .hero {
   padding: 56px 0 72px;
-  background: radial-gradient(60% 70% at 85% 30%, rgba(45, 212, 191, 0.12), transparent 70%),
+  background:
+    radial-gradient(60% 70% at 85% 30%, rgba(45, 212, 191, 0.12), transparent 70%),
     radial-gradient(50% 60% at 10% 0%, rgba(27, 106, 224, 0.1), transparent 70%);
 }
 

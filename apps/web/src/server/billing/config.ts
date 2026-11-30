@@ -505,10 +505,7 @@ export function esignPrice(config: BillingConfig, plan: Plan): { pricePaise: Pai
 }
 
 export type CreditsUnavailable =
-  | 'payments_not_configured'
-  | 'esign_not_configured'
-  | 'price_not_set'
-  | 'test_payments';
+  'payments_not_configured' | 'esign_not_configured' | 'price_not_set' | 'test_payments';
 
 export interface CreditsOffer {
   /** Null when credits can be bought now. */

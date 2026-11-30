@@ -4,13 +4,7 @@ export type IsoDateTime = string;
 export type RoutingMode = 'sequential' | 'parallel';
 
 export type EnvelopeStatus =
-  | 'draft'
-  | 'sent'
-  | 'in_progress'
-  | 'completed'
-  | 'declined'
-  | 'expired'
-  | 'voided';
+  'draft' | 'sent' | 'in_progress' | 'completed' | 'declined' | 'expired' | 'voided';
 
 export const FINAL_ENVELOPE_STATUSES: readonly EnvelopeStatus[] = [
   'completed',
@@ -22,12 +16,7 @@ export const FINAL_ENVELOPE_STATUSES: readonly EnvelopeStatus[] = [
 export type RecipientRole = 'signer' | 'approver' | 'viewer';
 
 export type RecipientStatus =
-  | 'pending'
-  | 'notified'
-  | 'viewed'
-  | 'signed'
-  | 'approved'
-  | 'declined';
+  'pending' | 'notified' | 'viewed' | 'signed' | 'approved' | 'declined';
 
 export type AuthMethod = 'email_link' | 'email_otp' | 'sms_otp' | 'aadhaar';
 
@@ -37,13 +26,7 @@ export type AuthMethod = 'email_link' | 'email_otp' | 'sms_otp' | 'aadhaar';
  * nothing is drawn for it. Without it the provider places the signature as its own setting says.
  */
 export type FieldType =
-  | 'signature'
-  | 'initials'
-  | 'date_signed'
-  | 'name'
-  | 'text'
-  | 'checkbox'
-  | 'aadhaar';
+  'signature' | 'initials' | 'date_signed' | 'name' | 'text' | 'checkbox' | 'aadhaar';
 
 export interface Rect {
   /** PDF points from the left edge of the page. */

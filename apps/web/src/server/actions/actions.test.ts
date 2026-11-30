@@ -109,9 +109,8 @@ const {
   removeMemberAction,
   revokeInvitationAction,
 } = await import('./team');
-const { changeWorkspaceAddressAction, createWorkspaceAction, renameWorkspaceAction } = await import(
-  './workspace'
-);
+const { changeWorkspaceAddressAction, createWorkspaceAction, renameWorkspaceAction } =
+  await import('./workspace');
 
 const logo = () => {
   const form = new FormData();

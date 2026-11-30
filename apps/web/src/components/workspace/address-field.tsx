@@ -54,9 +54,7 @@ export function useAddressCheck(slug: string, workspace?: { id: string; slug: st
       })
         .then(async (response) => {
           const body = (await response.json().catch(() => null)) as
-            | { ok: true; data: AddressAnswer }
-            | { ok: false; error: string }
-            | null;
+            { ok: true; data: AddressAnswer } | { ok: false; error: string } | null;
           if (!body || !body.ok) {
             setState({
               status: 'unknown',

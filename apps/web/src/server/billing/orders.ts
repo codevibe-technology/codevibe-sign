@@ -66,11 +66,7 @@ export type OrderStatus = 'created' | 'paid' | 'failed' | 'expired' | 'paid_unap
 
 /** Why a captured payment delivered nothing. */
 export type UnappliedReason =
-  | 'expired'
-  | 'test_order'
-  | 'term_changed'
-  | 'seat_limit'
-  | 'plan_managed';
+  'expired' | 'test_order' | 'term_changed' | 'seat_limit' | 'plan_managed';
 export type OrderPayload = Record<string, string | number | boolean | null>;
 
 export interface BillingOrder {

@@ -91,13 +91,7 @@ export async function activeSigner(
 
 /** Why a signing link no longer opens the document, or `active` when it still does. */
 export type LinkState =
-  | 'active'
-  | 'signed'
-  | 'completed'
-  | 'declined'
-  | 'voided'
-  | 'expired'
-  | 'invalid';
+  'active' | 'signed' | 'completed' | 'declined' | 'voided' | 'expired' | 'invalid';
 
 /**
  * What became of a signing link, so the page a dead link lands on can say why. It tells the

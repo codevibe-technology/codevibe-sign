@@ -14,9 +14,7 @@ import type { LimitName, ParseLimits } from './limits';
  */
 
 export type WorkerVerdict =
-  | { ok: true }
-  | { ok: false; limit: LimitName }
-  | { ok: false; cycle: true };
+  { ok: true } | { ok: false; limit: LimitName } | { ok: false; cycle: true };
 
 export interface WorkerInput {
   bytes: Uint8Array;

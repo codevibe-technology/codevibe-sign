@@ -385,10 +385,7 @@ export function assertBadgeOptional(workspace: WorkspacePlan | null) {
 }
 
 export type UsageMetric =
-  | 'envelopes_sent'
-  | 'api_requests'
-  | 'api_requests_month'
-  | 'storage_bytes';
+  'envelopes_sent' | 'api_requests' | 'api_requests_month' | 'storage_bytes';
 
 const METRIC_LIMIT: Record<UsageMetric, CountedLimit> = {
   envelopes_sent: 'envelopesPerMonth',
@@ -652,20 +649,18 @@ export async function usageReport(
           and e.started_at >= date_trunc('month', ${now}::timestamptz)) as esigns
     from app_workspaces w where w.account_id = ${accountId}
     order by w.created_at, w.id`;
-  const workspaces = rows.map(
-    (row): WorkspaceUsage => ({
-      id: row.id,
-      slug: row.slug,
-      name: row.name,
-      members: row.members,
-      activeTemplates: row.templates,
-      envelopes: Number(row.envelopes),
-      apiRequests: Number(row.api),
-      storageBytes: Number(row.storage),
-      storageText: formatBytes(Number(row.storage)),
-      esigns: row.esigns,
-    }),
-  );
+  const workspaces = rows.map((row): WorkspaceUsage => ({
+    id: row.id,
+    slug: row.slug,
+    name: row.name,
+    members: row.members,
+    activeTemplates: row.templates,
+    envelopes: Number(row.envelopes),
+    apiRequests: Number(row.api),
+    storageBytes: Number(row.storage),
+    storageText: formatBytes(Number(row.storage)),
+    esigns: row.esigns,
+  }));
   const seats = await countSeats(sql, accountId, now);
   const used: Partial<Record<CountedLimit, number>> = {
     ownedWorkspaces: workspaces.length,

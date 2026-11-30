@@ -1535,10 +1535,8 @@
 }
 
 .cvs-placer .cvs-scroller[data-dragging] .cvs-page-overlay {
-  background-image: linear-gradient(
-      color-mix(in srgb, var(--cvs-accent) 7%, transparent) 1px,
-      transparent 1px
-    ),
+  background-image:
+    linear-gradient(color-mix(in srgb, var(--cvs-accent) 7%, transparent) 1px, transparent 1px),
     linear-gradient(
       90deg,
       color-mix(in srgb, var(--cvs-accent) 7%, transparent) 1px,

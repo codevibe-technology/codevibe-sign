@@ -48,10 +48,7 @@ import { StepRecipients, type EsignChoice } from './step-recipients';
 import { StepReview } from './step-review';
 
 type SaveState =
-  | { kind: 'idle' }
-  | { kind: 'saving' }
-  | { kind: 'saved' }
-  | { kind: 'error'; message: string };
+  { kind: 'idle' } | { kind: 'saving' } | { kind: 'saved' } | { kind: 'error'; message: string };
 
 export const emptyFlow = (): SendFlowState => ({
   envelopeId: null,

@@ -35,6 +35,11 @@ the minor version and says so in its first line.
   when unset). `docker compose build web` still builds it from source under the same name.
 - The self-hosting docs show how to pull the images and check them with
   `gh attestation verify`.
+- Minor and patch dependency updates: Hono 4.13.23, `@hono/node-server` 2.1.11, Nodemailer
+  10.6.2 and node-forge 1.4.4 in the packages; Next.js 16.4.6, Better Auth 1.7.29 and Kysely
+  0.29.9 in the web app; and newer ESLint, Prettier, Vite, Vitest and Playwright for development.
+  Major version updates come separately.
+- Prettier 3.10 lays out a few long CSS values and calls differently; the code is unchanged.
 
 ### Tests
 

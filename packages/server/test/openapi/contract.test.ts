@@ -134,8 +134,7 @@ describe('the OpenAPI document', () => {
     for (const { operation } of operations()) {
       for (const [status, raw] of Object.entries(operation.responses)) {
         const json = (deref(raw).content as Json | undefined)?.['application/json'] as
-          | Json
-          | undefined;
+          Json | undefined;
         if (!json?.schema) continue;
         const examples = [
           ...(json.example !== undefined ? [json.example] : []),
