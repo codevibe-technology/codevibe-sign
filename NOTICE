@@ -8,7 +8,7 @@ The libraries are licensed under the Apache License 2.0: codevibe-sign (packages
 sign-aadhaar, the examples and the documentation site. See LICENSES/Apache-2.0.txt.
 
 The server package (@codevibe_technology/sign-server, packages/server) and the applications
-(apps/server and the web app, apps/web) are licensed under the GNU Affero General Public License
-v3.0 only. See LICENSES/AGPL-3.0.txt.
+(apps/server and the web app, apps/web) are source-available, licensed by Codevibe Technology
+under the Elastic License 2.0. See LICENSES/Elastic-2.0.txt.
 
-No Apache-2.0 package contains or depends on the AGPL-3.0 code. See LICENSING.md.
+No Apache-2.0 package contains or depends on the Elastic License 2.0 code. See LICENSING.md.

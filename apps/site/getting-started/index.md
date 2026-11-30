@@ -34,10 +34,10 @@ the changelog says so in its first line. Pin the version you install.
 
 ## Two licences, kept apart
 
-| You install                                                          | Licence       | What it is                                                                                                                                                       |
-| -------------------------------------------------------------------- | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `codevibe-sign` and the `@codevibe_technology/sign-*` libraries      | Apache-2.0    | The API client, PDF tools, core rules, React components, templates, Aadhaar eSign and the `codevibe-sign` command line. Use them in any product, open or closed. |
-| `@codevibe_technology/sign-server`, the Docker image and the web app | AGPL-3.0-only | The HTTP API and the signing runtime. Free to run and change; share your changes if you offer a modified version to others over a network.                       |
+| You install                                                          | Licence             | What it is                                                                                                                                                                                 |
+| -------------------------------------------------------------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `codevibe-sign` and the `@codevibe_technology/sign-*` libraries      | Apache-2.0          | The API client, PDF tools, core rules, React components, templates, Aadhaar eSign and the `codevibe-sign` command line. Use them in any product, open or closed.                           |
+| `@codevibe_technology/sign-server`, the Docker image and the web app | Elastic License 2.0 | The HTTP API and the signing runtime. Source-available: free to use, change and self-host, including for your own business; you may not offer it to others as a hosted or managed service. |
 
 `npm i codevibe-sign` only ever installs Apache-2.0 code. It does not contain the server and
 does not depend on it. See
@@ -86,7 +86,7 @@ import type { Envelope } from 'codevibe-sign/core';
 For the React components, add React: `npm i codevibe-sign react react-dom`, then import from
 `codevibe-sign/react`.
 
-The server is its own package under AGPL-3.0. Install it when you want to run the HTTP API
+The server is its own package under the Elastic License 2.0. Install it when you want to run the HTTP API
 inside your own Node process:
 
 ```sh

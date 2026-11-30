@@ -4,8 +4,7 @@ Copyright 2026 Codevibe Technology
 This product includes software developed at Codevibe (https://codevibe.in).
 
 This package is licensed under the Apache License 2.0. See the LICENSE file. It does not contain
-or depend on the Codevibe Sign server, which is a separate package under the GNU Affero General
-Public License v3.0 only.
+or depend on the Codevibe Sign server, which is a separate package under the Elastic License 2.0.
 
 The parse-limits worker in dist/ bundles the following third-party software:
 

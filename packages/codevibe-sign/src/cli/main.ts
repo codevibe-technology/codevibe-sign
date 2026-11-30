@@ -27,7 +27,7 @@ Examples
   npx codevibe-sign inspect offer-letter.pdf
   npx codevibe-sign keygen --out seal.p12
 
-The signing server is a separate package under AGPL-3.0:
+The signing server is a separate package under the Elastic License 2.0:
   npx @codevibe_technology/sign-server start --memory
 
 Docs: https://sign.codevibe.in?utm_source=cli`;

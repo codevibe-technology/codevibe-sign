@@ -13,6 +13,25 @@ the minor version and says so in its first line.
 
 ## Unreleased
 
+Breaking for 0.2.0: the server and the web app move from AGPL-3.0 to the Elastic License 2.0.
+
+### Licence
+
+- `@codevibe_technology/sign-server`, the server image (`apps/server`) and the web app
+  (`apps/web`) are now source-available under the Elastic License 2.0 (SPDX `Elastic-2.0`),
+  licensed by Codevibe Technology. You can still use, copy, change and self-host them for free,
+  including for your own business. You may not provide them to third parties as a hosted or
+  managed service, get around any licence key functionality, or remove the licensing and
+  copyright notices. A commercial licence is available from hello@codevibe.in.
+- Versions up to and including 0.1.2 were published under AGPL-3.0-only and stay under that
+  licence for anyone who received them. The Elastic License 2.0 applies from 0.2.0 on.
+- The libraries (`codevibe-sign`, `sign-core`, `sign-pdf`, `sign-client`, `sign-react`,
+  `sign-templates` and `sign-aadhaar`) stay open source under Apache-2.0, and a test now checks
+  that `npm i codevibe-sign` installs only Apache-2.0 code from Codevibe and only permissively
+  licensed packages overall.
+- LICENSING.md, the READMEs, the docs, the website and the README images describe the new
+  licences.
+
 ### In the web app
 
 - Google sign-in follows Google's current button design, shows "Continue as" with the person's name when

@@ -1,7 +1,8 @@
 # Trademarks
 
-The code in this repository is open source under two licences: Apache-2.0 for the libraries and
-AGPL-3.0-only for the server and the apps (see [LICENSING.md](LICENSING.md)). Neither licence
+The code in this repository is under two licences: Apache-2.0 (open source) for the libraries
+and the Elastic License 2.0 (source-available) for the server and the apps (see
+[LICENSING.md](LICENSING.md)). Neither licence
 grants rights to the names "Codevibe", "Codevibe Sign" or "Hrvibe", or to their logos. They
 belong to Codevibe Technology Private Limited.
 

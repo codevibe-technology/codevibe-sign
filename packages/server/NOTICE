@@ -3,7 +3,10 @@ Copyright 2026 Codevibe Technology
 
 This product includes software developed at Codevibe (https://codevibe.in).
 
-This package, @codevibe_technology/sign-server, is licensed under the GNU Affero General Public
-License v3.0 only. See the LICENSE file. The libraries it depends on
+This package, @codevibe_technology/sign-server, is source-available, licensed by Codevibe
+Technology under the Elastic License 2.0. See the LICENSE file. The libraries it depends on
 (@codevibe_technology/sign-core and @codevibe_technology/sign-pdf) are licensed under the Apache
 License 2.0.
+
+Versions up to and including 0.1.2 were published under an earlier licence and stay under it
+for anyone who received them. See LICENSING.md in the repository.

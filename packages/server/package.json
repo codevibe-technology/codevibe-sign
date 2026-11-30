@@ -16,7 +16,7 @@
     "url": "git+https://github.com/codevibe-technology/codevibe-sign.git",
     "directory": "packages/server"
   },
-  "license": "AGPL-3.0-only",
+  "license": "Elastic-2.0",
   "author": "Codevibe Technology <hello@codevibe.in> (https://codevibe.in)",
   "type": "module",
   "bin": {

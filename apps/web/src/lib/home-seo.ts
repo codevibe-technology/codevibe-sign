@@ -1,6 +1,6 @@
-export const HOME_TITLE = 'Codevibe Sign: open-source e-signature with Aadhaar eSign';
+export const HOME_TITLE = 'Codevibe Sign: source-available e-signature with Aadhaar eSign';
 export const HOME_DESCRIPTION =
-  'Free open-source e-signature software: send a PDF, people sign on any device, and you get a sealed PDF anyone can verify. Aadhaar eSign, API and self-hosting.';
+  'Free e-signature software you can self-host: send a PDF, people sign on any device, and you get a sealed PDF anyone can verify. Aadhaar eSign and an API.';
 
 /**
  * Structured data for the home page: what the product is and that the cloud plan starts free.
@@ -16,7 +16,7 @@ export function softwareApplicationJsonLd(appUrl: string) {
     applicationCategory: 'BusinessApplication',
     operatingSystem: 'Web',
     isAccessibleForFree: true,
-    license: 'https://www.gnu.org/licenses/agpl-3.0.html',
+    license: 'https://www.elastic.co/licensing/elastic-license',
     offers: {
       '@type': 'Offer',
       price: '0',

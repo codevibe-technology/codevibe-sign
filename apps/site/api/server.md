@@ -20,7 +20,8 @@ The rules (who signs when, reminders, expiry, the audit chain) come from
 pnpm add @codevibe_technology/sign-server
 ```
 
-Node 22 or later. This package is AGPL-3.0-only; the libraries are Apache-2.0. See
+Node 22 or later. This package is source-available under the Elastic License 2.0; the libraries
+are open source under Apache-2.0. See
 [LICENSING.md](https://github.com/codevibe-technology/codevibe-sign/blob/main/LICENSING.md).
 
 ## Run it from the command line

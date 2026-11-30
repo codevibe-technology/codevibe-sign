@@ -74,7 +74,7 @@ describe('Landing', () => {
       'PAdES seal',
       'Hash-chained trail',
       'Aadhaar eSign',
-      'Open source',
+      'Source available',
       'Made in India',
     ]);
   });
@@ -264,7 +264,7 @@ describe('Landing', () => {
     expect(
       within(developers).getByLabelText('Commands to self-host with Docker').textContent,
     ).toContain('docker compose up -d');
-    expect(document.getElementById('open-source')).not.toBeNull();
+    expect(document.getElementById('source')).not.toBeNull();
   });
 
   it('prices the plans as cards from the prices it is given', () => {

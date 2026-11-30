@@ -19,7 +19,7 @@ The Organisation agrees to sections 1 to 10 of the Codevibe Sign Individual Cont
 Agreement, read with "You" meaning the Organisation, for every Contribution made by a
 Designated Contributor in which the Organisation holds rights. This includes the copyright
 licence, the right to relicense under any terms (open source or commercial), the patent licence
-and Codevibe's promise to keep accepted Contributions available under the project's open-source
+and Codevibe's promise to keep accepted Contributions available under the project's public
 licence.
 
 ## 3. What the Organisation confirms

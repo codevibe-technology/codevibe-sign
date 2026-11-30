@@ -103,14 +103,15 @@ export default async function TermsPage() {
           documents.
         </p>
       </LegalSection>
-      <LegalSection title="Open source">
+      <LegalSection title="Source code">
         <p>
-          The software itself is open source: the libraries under Apache-2.0, the server and app
-          under AGPL-3.0, published on{' '}
+          The source code is published on{' '}
           <ExternalLink href={GITHUB_URL} bare>
             GitHub
           </ExternalLink>
-          . These terms cover only our running of the cloud.
+          : the libraries are open source under Apache-2.0, and the server and app are
+          source-available under the Elastic License 2.0. These terms cover only our running of the
+          cloud.
         </p>
       </LegalSection>
       <LegalSection title="Law and contact">

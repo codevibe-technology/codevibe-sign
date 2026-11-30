@@ -73,4 +73,5 @@ printed.
 
 ## Licence
 
-AGPL-3.0-only © Codevibe. See [LICENSING.md](../../LICENSING.md).
+Elastic License 2.0 (source-available) © Codevibe Technology. See
+[LICENSING.md](../../LICENSING.md).

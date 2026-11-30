@@ -381,7 +381,7 @@ export default defineConfigWithTheme<DefaultTheme.Config & { searchStart: Search
 
     footer: {
       message:
-        'Libraries under Apache-2.0, server and apps under AGPL-3.0. "Codevibe", "Codevibe Sign" and "Hrvibe" are trademarks of Codevibe Technology and are not covered by the licences.',
+        'Libraries under Apache-2.0, server and apps under the Elastic License 2.0. "Codevibe", "Codevibe Sign" and "Hrvibe" are trademarks of Codevibe Technology and are not covered by the licences.',
       copyright: `© 2026 <a href="${CODEVIBE_URL}" target="_blank" rel="noopener noreferrer" class="vp-external-link-icon">Codevibe<span class="cv-sr-only"> (opens in a new tab)</span></a>`,
     },
   },

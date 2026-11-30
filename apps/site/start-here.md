@@ -8,7 +8,7 @@ description: 'New to Codevibe Sign? What it is, the three ways to run it (free c
 Codevibe Sign sends a PDF to the people who need to sign it, in the order you choose, and gives
 everyone back one sealed PDF with a certificate page, plus its audit trail as a second PDF.
 Anyone can check the seal.
-It is open source: use it on [sign.codevibe.in](https://sign.codevibe.in), run it on your own
+It is source-available, with open-source libraries: use it on [sign.codevibe.in](https://sign.codevibe.in), run it on your own
 server, or build it into your product.
 
 ## Pick how you use it
