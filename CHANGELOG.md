@@ -19,6 +19,8 @@ the minor version and says so in its first line.
   issuer, expiry) before signing in, with the same account rules as the Google redirect flow.
   Installs without Google keys load nothing from Google. Self-hosters with Google sign-in
   should add `https://<SIGN_HOST>` under Authorized JavaScript origins in their OAuth client.
+- When Google sign-in fails or is cancelled, the sign-in page now says Google sign-in did not
+  finish, under the Google button. It used to say the sign-in link had expired.
 
 ## 0.1.2 (30 November 2026)
 

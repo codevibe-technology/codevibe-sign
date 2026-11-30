@@ -160,6 +160,18 @@ describe('SignInForm', () => {
     form({ failed: true });
     expect(screen.getByRole('alert')).toHaveTextContent('expired or was already used');
   });
+
+  it('says Google sign-in did not finish, not that a link expired', () => {
+    form({ googleFailed: true, googleClientId: 'client-123.apps.googleusercontent.com' });
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent('Google sign-in did not finish');
+    expect(alert).not.toHaveTextContent('expired');
+  });
+
+  it('shows the Google message by the email field when Google is off', () => {
+    form({ googleFailed: true });
+    expect(screen.getByRole('alert')).toHaveTextContent('Google sign-in did not finish');
+  });
 });
 
 describe('ForgotPasswordForm', () => {
