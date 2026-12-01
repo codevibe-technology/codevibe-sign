@@ -25,6 +25,12 @@ the minor version and says so in its first line.
   quotes. A space or quote inside the value, or a known setting without its usual shape (Google
   and Razorpay keys, URLs, the 32-character secrets, switches and numbers), now needs a `y` at
   the prompt, or `--yes` without a terminal. Messages never show the value.
+- `deploy/restart.sh` no longer takes the site down over a bad `.env`. Before it replaces the
+  running container, it checks that docker compose can read `.env` and runs the app's settings
+  check (`ops/env-check.mjs`, new in the image) in a throwaway container; a wrong setting is
+  named and nothing is restarted. If the new container still does not become healthy, it saves
+  the failed file as `.env.rejected-` plus the time, puts back the newest `.env.bak-` backup,
+  starts the app with it and says `ROLLED BACK`. `--no-rollback` turns that off.
 
 ## 0.2.0 (1 December 2026)
 

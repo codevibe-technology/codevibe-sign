@@ -18,10 +18,14 @@ const serverOnly: Plugin = {
   },
 };
 
-// The operator commands of the Docker image (`migrate`, `plan:set`) as self-contained files,
+// The operator commands of the Docker image (`migrate`, `plan:set`, `env-check`) as self-contained files,
 // so the image needs neither tsx nor the source to run them.
 export default defineConfig({
-  entry: { migrate: 'scripts/migrate.ts', 'plan-set': 'scripts/plan-set.ts' },
+  entry: {
+    migrate: 'scripts/migrate.ts',
+    'plan-set': 'scripts/plan-set.ts',
+    'env-check': 'scripts/env-check.ts',
+  },
   outDir: 'ops',
   format: ['esm'],
   outExtension: () => ({ js: '.mjs' }),

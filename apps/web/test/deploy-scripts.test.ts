@@ -1,5 +1,8 @@
 import { spawnSync } from 'node:child_process';
 import {
+  chmodSync,
+  copyFileSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -13,7 +16,8 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-// deploy/set-secret.sh, run with the system sh against a temporary install.
+// deploy/set-secret.sh and deploy/restart.sh, run with the system sh against a temporary
+// install. restart.sh gets a fake `docker` on PATH, so nothing here needs Docker.
 const deploy = fileURLToPath(new URL('../../../deploy/', import.meta.url));
 
 let root: string;
@@ -161,5 +165,177 @@ describe('deploy/set-secret.sh', () => {
     expect(readFileSync(envFile, 'utf8')).toContain("RAZORPAY_KEY_SECRET='two'\n");
     expect(filesLike(root, '.env.bak-')).toHaveLength(2);
     expect(filesLike(release, '.env.')).toEqual([]);
+  });
+});
+
+describe('deploy/restart.sh', () => {
+  let release: string;
+  let shared: string;
+  let envFile: string;
+  let log: string;
+
+  // A fake docker. `compose run` (the settings check) fails when .env has INVALID=; a
+  // container created from a .env with BROKEN= reports unhealthy, any other one healthy.
+  const FAKE_DOCKER = `#!/bin/sh
+echo "$*" >> "$FAKE_DOCKER_LOG"
+case $1 in
+  compose)
+    case $2 in
+      config) exit "\${FAKE_CONFIG_STATUS:-0}" ;;
+      run)
+        if grep -q '^INVALID=' .env; then
+          echo 'These settings are not valid:' >&2
+          echo '  AUTH_SECRET: AUTH_SECRET must be at least 32 characters' >&2
+          exit 3
+        fi
+        exit "\${FAKE_CHECK_STATUS:-0}" ;;
+      up)
+        if grep -q '^BROKEN=' .env; then echo unhealthy; else echo healthy; fi > "$FAKE_STATE"
+        exit 0 ;;
+      ps) echo container-1 ;;
+    esac ;;
+  inspect) echo "running 0 $(cat "$FAKE_STATE")" ;;
+esac
+`;
+
+  beforeEach(() => {
+    release = join(root, 'release');
+    shared = join(root, 'shared');
+    const bin = join(root, 'bin');
+    for (const dir of [release, shared, bin]) mkdirSync(dir);
+    copyFileSync(join(deploy, 'restart.sh'), join(release, 'restart.sh'));
+    writeFileSync(join(bin, 'docker'), FAKE_DOCKER);
+    chmodSync(join(bin, 'docker'), 0o755);
+    envFile = join(shared, '.env');
+    symlinkSync(envFile, join(release, '.env'));
+    log = join(root, 'docker.log');
+  });
+
+  function restart(args: string[] = [], extra: Record<string, string> = {}) {
+    const result = spawnSync('sh', [join(release, 'restart.sh'), ...args], {
+      env: {
+        PATH: `${join(root, 'bin')}:${process.env.PATH ?? '/usr/bin:/bin'}`,
+        NODE_ENV: 'test',
+        FAKE_DOCKER_LOG: log,
+        FAKE_STATE: join(root, 'state'),
+        RESTART_TRIES: '3',
+        RESTART_PAUSE: '0',
+        ...extra,
+      },
+      encoding: 'utf8',
+    });
+    const calls = existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n') : [];
+    return {
+      status: result.status,
+      output: result.stdout + result.stderr,
+      ups: calls.filter((call) => call.startsWith('compose up')).length,
+      calls,
+    };
+  }
+
+  const GOOD = "AUTH_SECRET='" + 'a'.repeat(40) + "'\nGOOGLE_CLIENT_SECRET='GOCSPX-good'\n";
+  const BAD =
+    "AUTH_SECRET='" + 'a'.repeat(40) + "'\nBROKEN=1\nGOOGLE_CLIENT_SECRET='GOCSPX-new-hidden'\n";
+
+  it('checks the settings, recreates and waits until healthy', () => {
+    writeFileSync(envFile, GOOD);
+    const { status, output, ups, calls } = restart();
+    expect(status).toBe(0);
+    expect(ups).toBe(1);
+    expect(output).toContain('web is healthy');
+    expect(calls[0]).toBe('compose config -q');
+    expect(calls[1]).toMatch(
+      /^compose run --rm --no-deps -T --label traefik.enable=false --entrypoint sh web -c /,
+    );
+    expect(calls[1]).toContain('ops/env-check.mjs');
+    expect(filesLike(shared, '.env.rejected-')).toEqual([]);
+  });
+
+  it('does not touch the running container when a setting is wrong', () => {
+    writeFileSync(envFile, `${GOOD}INVALID=1\n`);
+    const { status, output, ups } = restart();
+    expect(status).toBe(1);
+    expect(ups).toBe(0);
+    expect(output).toContain('AUTH_SECRET: AUTH_SECRET must be at least 32 characters');
+    expect(output).toContain('Not restarting');
+    expect(output).toContain('still running');
+  });
+
+  it('does not touch the running container when compose cannot read .env', () => {
+    writeFileSync(envFile, GOOD);
+    const { status, output, ups } = restart([], { FAKE_CONFIG_STATUS: '1' });
+    expect(status).toBe(1);
+    expect(ups).toBe(0);
+    expect(output).toContain('docker compose cannot read .env');
+  });
+
+  it('does not restart when the settings check cannot run at all', () => {
+    writeFileSync(envFile, GOOD);
+    const { status, output, ups } = restart([], { FAKE_CHECK_STATUS: '125' });
+    expect(status).toBe(1);
+    expect(ups).toBe(0);
+    expect(output).toContain('could not run (exit status 125)');
+  });
+
+  it('carries on with an image older than the settings check', () => {
+    writeFileSync(envFile, GOOD);
+    const { status, output, ups } = restart([], { FAKE_CHECK_STATUS: '78' });
+    expect(status).toBe(0);
+    expect(ups).toBe(1);
+    expect(output).toContain('no settings check');
+  });
+
+  it('rolls back to the newest backup when the app does not become healthy', () => {
+    writeFileSync(join(shared, '.env.bak-20261129T080000Z'), `${GOOD}OLDEST=1\n`);
+    writeFileSync(join(shared, '.env.bak-20261130T090000Z'), GOOD);
+    writeFileSync(envFile, BAD);
+    const { status, output, ups } = restart();
+    expect(status).toBe(1);
+    expect(ups).toBe(2);
+    expect(readFileSync(envFile, 'utf8')).toBe(GOOD);
+    const rejected = filesLike(shared, '.env.rejected-');
+    expect(rejected).toHaveLength(1);
+    expect(readFileSync(join(shared, rejected[0]!), 'utf8')).toBe(BAD);
+    expect(filesLike(shared, '.env.bak-')).toEqual([
+      '.env.bak-20261129T080000Z',
+      '.env.bak-20261130T090000Z',
+    ]);
+    expect(output).toContain('ROLLED BACK');
+    expect(output).toContain(rejected[0]);
+    expect(output).not.toContain('GOCSPX-new-hidden');
+    expect(filesLike(release, '.env.')).toEqual([]);
+  });
+
+  it('says so when the rollback does not help either', () => {
+    writeFileSync(join(shared, '.env.bak-20261130T090000Z'), `${BAD}OTHER=1\n`);
+    writeFileSync(envFile, BAD);
+    const { status, output, ups } = restart();
+    expect(status).toBe(1);
+    expect(ups).toBe(2);
+    expect(output).toContain('still not healthy after rolling back');
+    expect(filesLike(shared, '.env.rejected-')).toHaveLength(1);
+  });
+
+  it('leaves .env alone when there is no backup, or the backup is the same', () => {
+    writeFileSync(envFile, BAD);
+    const none = restart();
+    expect(none.status).toBe(1);
+    expect(none.output).toContain('no .env.bak-*');
+    expect(readFileSync(envFile, 'utf8')).toBe(BAD);
+
+    writeFileSync(join(shared, '.env.bak-20261130T090000Z'), BAD);
+    const same = restart();
+    expect(same.status).toBe(1);
+    expect(same.output).toContain('.env is not the cause');
+    expect(filesLike(shared, '.env.rejected-')).toEqual([]);
+  });
+
+  it('does not roll back with --no-rollback', () => {
+    writeFileSync(join(shared, '.env.bak-20261130T090000Z'), GOOD);
+    writeFileSync(envFile, BAD);
+    const { status, ups } = restart(['--no-rollback']);
+    expect(status).toBe(1);
+    expect(ups).toBe(1);
+    expect(readFileSync(envFile, 'utf8')).toBe(BAD);
   });
 });
