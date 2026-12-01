@@ -18,6 +18,14 @@ the minor version and says so in its first line.
 - Each package README on npm now shows the demo: a YouTube thumbnail that links to the
   3-minute video, and the 30-second demo GIF.
 
+### Self-hosting
+
+- `deploy/set-secret.sh` refuses a badly pasted value and writes nothing: an empty value, more
+  than one line, a space or tab at the start or end, a control character, or a value wrapped in
+  quotes. A space or quote inside the value, or a known setting without its usual shape (Google
+  and Razorpay keys, URLs, the 32-character secrets, switches and numbers), now needs a `y` at
+  the prompt, or `--yes` without a terminal. Messages never show the value.
+
 ## 0.2.0 (1 December 2026)
 
 Breaking for 0.2.0: the server and the web app move from AGPL-3.0 to the Elastic License 2.0.

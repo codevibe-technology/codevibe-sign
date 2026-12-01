@@ -146,6 +146,13 @@ kept as `.env.bak-<time>`.
 `./set-secret.sh --unset NAME` removes a variable. `restart.sh` builds nothing and takes
 under a minute; it prints `web is healthy` when done.
 
+`set-secret.sh` refuses a badly pasted value and writes nothing: an empty value, more than
+one line, a space or tab at the start or end, a control character, or a value wrapped in
+quotes. Paste the raw value only. A space or quote inside the value, or a known setting
+without its usual shape (Google and Razorpay keys, URLs, the 32-character secrets, switches
+and numbers), gets a warning and needs a `y` to be written, or `--yes` without a terminal.
+Messages say what is wrong, never the value.
+
 ## Health
 
 ```sh

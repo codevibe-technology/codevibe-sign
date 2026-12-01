@@ -9,7 +9,7 @@ a self-hosted install (`PLAN_MODE=self-hosted`).
 | `compose.yml`   | The `web` service (the published image, or built from `apps/web/Dockerfile`) and `db` (PostgreSQL). |
 | `.env.example`  | Every setting, with notes. Copy it to `.env`.                                                       |
 | `secrets/`      | `seal.p12`, the certificate that seals signed PDFs. Never committed.                                |
-| `set-secret.sh` | Sets one variable in `.env` without showing its value (step 12).                                    |
+| `set-secret.sh` | Sets one variable in `.env` without showing its value; refuses badly pasted values (step 12).       |
 | `restart.sh`    | Starts the app again with the current `.env`, without building (step 12).                           |
 
 Data lives in two named volumes: `codevibe-sign_sign-db` (the database) and
@@ -418,6 +418,15 @@ cd /opt/codevibe-sign/src/deploy     # the folder with compose.yml
 ```
 
 `./set-secret.sh --unset NAME` removes a variable. An upgrade (step 11) also picks up `.env`.
+
+`set-secret.sh` refuses a badly pasted value and writes nothing: an empty value, more than
+one line, a space or tab at the start or end, a control character, or a value wrapped in
+quotes. Paste the raw value only. One trailing carriage return is dropped. Some values get a
+warning and need a `y` to be written: a space or quote inside (some real passwords have
+them), or a setting that does not have its usual shape (`GOOGLE_CLIENT_ID`,
+`GOOGLE_CLIENT_SECRET`, `RAZORPAY_KEY_ID`, `DATABASE_URL`, any other `*_URL`, the 32-character
+secrets, true or false switches, whole numbers and `SIGN_HOST`). Without a terminal, pass
+`--yes` to accept a warning. Messages say what is wrong, never the value.
 
 ### Settings
 
