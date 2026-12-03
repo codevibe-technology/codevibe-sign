@@ -12,7 +12,13 @@ import { embedFonts, type FontSet } from './fonts';
 import { loadPdf } from './inspect';
 import { maskEmail, maskPhone } from './mask';
 import { A4, CONTENT_WIDTH, MARGIN, PageFlow, type Box, type Part } from './page-flow';
-import { drawLockup, lockupWidth } from './lockup';
+import {
+  brandSize,
+  drawBrand,
+  prepareBrand,
+  type CertificateBrand,
+  type PreparedBrand,
+} from './brand';
 import { drawQr, qrModules } from './qr';
 import { assertTimeZone, formatSigningTime, formatUtc, parseDate } from './time';
 
@@ -51,6 +57,11 @@ export interface CertificateData {
    * row shows the name and issuer of their eSign certificate and the time of the signature.
    */
   esign?: CertificateEsign;
+  /**
+   * Who provides the certificate, drawn under "Signing certificate provided by:" in place of
+   * the Codevibe Sign lockup, and on the audit trail pages that go with it.
+   */
+  brand?: CertificateBrand;
 }
 
 /** An Aadhaar eSign on the signed document, as its digital signature tells it. */
@@ -151,6 +162,7 @@ function drawCertificate(
   fonts: FontSet,
   data: CertificateData,
   closing: string,
+  brand: PreparedBrand | undefined,
 ): void {
   const { envelope, document, events, timeZone } = data;
   if (timeZone) {
@@ -241,11 +253,14 @@ function drawCertificate(
     color: small.color,
   });
   const lockupTop = side - small.size - 4;
-  drawLockup(first, {
-    x: centred(lockupWidth(LOCKUP_HEIGHT)),
-    top: lockupTop,
-    height: LOCKUP_HEIGHT,
-  });
+  const strong = flow.style('strong');
+  const mark = brandSize(brand, LOCKUP_HEIGHT, SIDE_WIDTH, strong);
+  drawBrand(
+    first,
+    brand,
+    { x: centred(mark.width), top: lockupTop, height: LOCKUP_HEIGHT, maxWidth: SIDE_WIDTH },
+    strong,
+  );
   if (flow.page === first) {
     flow.y = Math.min(flow.y, lockupTop - LOCKUP_HEIGHT - 10);
   }
@@ -378,7 +393,7 @@ export async function appendCertificate(
 ): Promise<Uint8Array> {
   const doc = await loadPdf(pdfBytes, { maxBytes: options.maxBytes });
   const fonts = await embedFonts(doc, options.font);
-  drawCertificate(doc, fonts, data, SEALED_FILE_LINE);
+  drawCertificate(doc, fonts, data, SEALED_FILE_LINE, await prepareBrand(doc, data.brand));
   await fonts.finish();
   return doc.save();
 }
@@ -395,8 +410,16 @@ export async function certificatePdf(
   const list = Array.isArray(data) ? data : [data];
   const doc = await PDFDocument.create();
   const fonts = await embedFonts(doc, options.font);
+  // One embedded copy of each brand, however many certificates carry it.
+  const brands = new Map<CertificateBrand, PreparedBrand | undefined>();
   for (const item of list) {
-    drawCertificate(doc, fonts, item, item.esign ? ESIGN_LINE : STANDALONE_LINE);
+    if (item.brand && !brands.has(item.brand)) {
+      brands.set(item.brand, await prepareBrand(doc, item.brand));
+    }
+  }
+  for (const item of list) {
+    const brand = item.brand ? brands.get(item.brand) : undefined;
+    drawCertificate(doc, fonts, item, item.esign ? ESIGN_LINE : STANDALONE_LINE, brand);
   }
   const title = list[0]?.envelope.title;
   doc.setTitle(title ? `Signing certificate: ${title}` : 'Signing certificate');
@@ -418,7 +441,8 @@ export async function certificateWithAuditTrailPdf(
   }
   const doc = await PDFDocument.create();
   const fonts = await embedFonts(doc, options.font);
-  drawCertificate(doc, fonts, data, data.esign ? ESIGN_LINE : STANDALONE_LINE);
+  const brand = await prepareBrand(doc, data.brand);
+  drawCertificate(doc, fonts, data, data.esign ? ESIGN_LINE : STANDALONE_LINE, brand);
   drawAuditTrail(
     doc,
     fonts,
@@ -430,6 +454,7 @@ export async function certificateWithAuditTrailPdf(
       ...(data.recordUrl ? { recordUrl: data.recordUrl } : {}),
     },
     options.networkAddresses ? { networkAddresses: true } : {},
+    brand,
   );
   doc.setTitle(`Signing certificate and audit trail: ${data.envelope.title}`);
   await fonts.finish();
