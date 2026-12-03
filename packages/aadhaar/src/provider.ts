@@ -50,6 +50,9 @@ export interface EsignSession {
 
 export type EsignStatus = 'signed' | 'failed' | 'expired' | 'declined';
 
+/** Where a request stands at the provider: an `EsignStatus`, or `pending` while it is open. */
+export type EsignRequestStatus = EsignStatus | 'pending';
+
 export interface EsignEvent {
   providerRef: string;
   status: EsignStatus;
@@ -77,6 +80,12 @@ export interface EsignProvider {
    * to the signed file. Throws `SignError('INVALID_STATE')` until every signer has signed.
    */
   fetchAuditTrail?(providerRef: string): Promise<Uint8Array>;
+  /**
+   * Asks the provider where a request stands, for a server its webhooks cannot reach.
+   * `signed` only once the signed file can be fetched. Throws `SignError('PROVIDER_ERROR')`
+   * when the provider cannot answer, for example for a reference it does not know.
+   */
+  fetchStatus?(providerRef: string): Promise<EsignRequestStatus>;
   /**
    * The provider reference a webhook body names, read without verifying anything, or null.
    * A server that holds several provider accounts uses it to find whose credentials must

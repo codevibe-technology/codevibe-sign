@@ -5,6 +5,7 @@ import type {
   EsignEvent,
   EsignProvider,
   EsignRequest,
+  EsignRequestStatus,
   EsignSession,
   EsignStatus,
   WebhookHeaders,
@@ -667,6 +668,48 @@ export function createLeegalityProvider(options: LeegalityOptions): EsignProvide
     download(providerRef, 'AUDIT_TRAIL', 'The audit trail');
 
   /**
+   * The request's status from Check transaction status (v3.x, 2.1) or Check Pack Details
+   * (v4). A decline by any signer is a decline; signed needs every signer and the finished
+   * document. v3.x cannot show a failed identity check, which stays open there.
+   */
+  async function fetchStatus(providerRef: string): Promise<EsignRequestStatus> {
+    required(providerRef, 'providerRef');
+    const pack = parseV4Ref(providerRef);
+    if (pack) {
+      const details = await packDetails(pack.packId);
+      const document = (details.documents ?? []).find((d) => d.documentId === pack.documentId);
+      if (!document) {
+        throw new SignError('PROVIDER_ERROR', 'Leegality does not know this document', {
+          provider: PROVIDER,
+          reason: 'not_found',
+          retryable: false,
+        });
+      }
+      const signers = (details.invitations ?? [])
+        .filter((i) => i.inviteeType === undefined || i.inviteeType === 'signer')
+        .flatMap((i) => i.inviteeDetails ?? [])
+        .map((p) => p.invitationStatus ?? {});
+      if (signers.some((s) => s.status === 'SIGNER_REJECTED')) return 'declined';
+      // A failed verification or exhausted Aadhaar retries leave the invitation EXPIRED
+      // with a reason; one that simply ran out of time has none.
+      const expired = signers.filter((s) => s.status === 'EXPIRED');
+      if (expired.some((s) => typeof s.failureReason === 'string' && s.failureReason !== '')) {
+        return 'failed';
+      }
+      if (expired.length > 0) return 'expired';
+      const signed = signers.length > 0 && signers.every((s) => s.status === 'SIGNED');
+      return signed && document.status === 'COMPLETED' ? 'signed' : 'pending';
+    }
+    const status = await transactionStatus(providerRef);
+    const rows = status.requests ?? [];
+    if (rows.some((r) => r.rejected === true)) return 'declined';
+    if (rows.some((r) => r.expired === true)) return 'expired';
+    const signed = rows.length > 0 && rows.every((r) => r.signed === true);
+    // Leegality documents `auditTrail` as present only once every required invitee has signed.
+    return signed && status.auditTrail ? 'signed' : 'pending';
+  }
+
+  /**
    * Asks for the status of a document id that cannot exist. Leegality answers "no document
    * found" to an account it recognises and refuses one it does not.
    */
@@ -691,6 +734,7 @@ export function createLeegalityProvider(options: LeegalityOptions): EsignProvide
     parseWebhook,
     fetchSignedDocument,
     fetchAuditTrail,
+    fetchStatus,
     webhookRef: peekDocumentId,
     checkCredentials,
   };
