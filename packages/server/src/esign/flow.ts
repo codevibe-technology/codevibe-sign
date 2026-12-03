@@ -556,7 +556,7 @@ export async function completeSigned(
       ? result.signerName
       : undefined;
 
-  const stored = await rt.store.load(session.envelopeId);
+  const stored = await rt.store.load(session.envelopeId, { workspaceId: session.workspaceId });
   const recipient = stored?.envelope.recipients.find((r) => r.id === session.recipientId);
   const open =
     stored &&

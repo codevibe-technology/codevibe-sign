@@ -81,7 +81,7 @@ export async function runSeal(
   const details = (await rt.certificateDetails?.({ workspaceId, envelope })) ?? null;
   const brand = (await rt.certificateBrand?.(workspaceId)) ?? null;
   const timeZone = await timeZoneFor(rt, workspaceId);
-  const history = await rt.store.listEvents(envelope.id);
+  const history = await rt.store.listEvents(envelope.id, { workspaceId });
   const done = sealedIds(history);
 
   const sealOptions = (documentId: Id): SealOptions => ({
@@ -167,7 +167,7 @@ export async function runSeal(
 
   if (sealed.length > 0) {
     await mutate(rt, envelope.id, async (current) => {
-      const already = sealedIds(await rt.store.listEvents(current.id));
+      const already = sealedIds(await rt.store.listEvents(current.id, { workspaceId }));
       let result: TransitionResult = { envelope: current, events: [], effects: [] };
       for (const s of sealed) {
         if (already.has(s.documentId)) continue;

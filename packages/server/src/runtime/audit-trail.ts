@@ -15,8 +15,8 @@ export async function auditTrailFile(
   workspaceId: string | undefined,
 ): Promise<Uint8Array | null> {
   if (!rt.pdf.auditTrailPdf) return null;
-  const events = await rt.store.listEvents(envelope.id);
   const owner = workspaceId ?? DEFAULT_WORKSPACE;
+  const events = await rt.store.listEvents(envelope.id, { workspaceId: owner });
   const timeZone = await timeZoneFor(rt, owner);
   const brand = (await rt.certificateBrand?.(owner)) ?? null;
   return rt.pdf.auditTrailPdf({

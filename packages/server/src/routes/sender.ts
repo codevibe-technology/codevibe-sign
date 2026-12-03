@@ -117,7 +117,7 @@ export function senderRoutes(rt: Runtime) {
       const stored = await loadScoped(rt, c.req.param('id'), scopeOf(c));
       const next = applyDraftChange(rt, stored.envelope, body);
       try {
-        await rt.store.commit(next, [], stored.version, []);
+        await rt.store.commit(next, [], stored.version, [], scopeOf(c));
       } catch (err) {
         if (err instanceof VersionConflictError && attempt < 2) continue;
         throw err;
@@ -170,7 +170,7 @@ export function senderRoutes(rt: Runtime) {
 
   app.get('/:id/events', async (c) => {
     const envelope = await getEnvelope(rt, c.req.param('id'), scopeOf(c));
-    const events = await rt.store.listEvents(envelope.id);
+    const events = await rt.store.listEvents(envelope.id, scopeOf(c));
     const chain = await verifyChain(events, rt.hasher, chainOptions(envelope));
     return c.json({ events, chainValid: chain.valid });
   });
@@ -199,7 +199,9 @@ export function senderRoutes(rt: Runtime) {
           'This document has no separate certificate; it is the last page of the sealed file',
         );
       }
-      const withTrail = certificatesWithAuditTrail(await rt.store.listEvents(envelope.id));
+      const withTrail = certificatesWithAuditTrail(
+        await rt.store.listEvents(envelope.id, scopeOf(c)),
+      );
       return pdfResponse(
         c,
         certificate,
@@ -267,7 +269,7 @@ export function senderRoutes(rt: Runtime) {
 
   app.get('/:id/certificate', async (c) => {
     const envelope = await getEnvelope(rt, c.req.param('id'), scopeOf(c));
-    const events = await rt.store.listEvents(envelope.id);
+    const events = await rt.store.listEvents(envelope.id, scopeOf(c));
     const chain = await verifyChain(events, rt.hasher, chainOptions(envelope));
     return c.json(certificateView(envelope, events, chain.valid));
   });
