@@ -152,7 +152,7 @@ checkbox value), `RECIPIENT_NOT_FOUND`, `VALIDATION`
 ### `appendCertificate(pdfBytes, data, options?) → Promise<Uint8Array>`
 
 Appends an A4 page titled "Signing certificate". `data` is
-`{ envelope, document, events, timeZone?, generatedAt?, sender?, recordUrl?, note?, esign? }`
+`{ envelope, document, events, timeZone?, generatedAt?, sender?, recordUrl?, note?, esign?, brand? }`
 using core's types. The page shows:
 
 - the envelope title, document name and page count, envelope id, status and when it was
@@ -167,7 +167,7 @@ using core's types. The page shows:
   public record page of the web app. The code is also a link in PDF readers; the address
   itself is not printed;
 - under the code, "Signing certificate provided by:" and a small Codevibe Sign logo, drawn as
-  vector paths so it needs no font;
+  vector paths so it needs no font, or your `brand` in its place (see below);
 - `note`, when given: one line from the sender at the end, such as a company registration
   number.
 
@@ -185,6 +185,21 @@ signer's row names the method (`Aadhaar eSign (via Leegality)`), the time of the
 certificate, and `signedFileSha256` is printed under the document fingerprint. Use it with
 `certificateWithAuditTrailPdf`, since nothing can be added to the pages of the signed file.
 
+`brand: { name, logo? }` puts your own brand where the Codevibe Sign logo is, for a product
+that offers signing under its own name. `logo` is one of:
+
+- `{ type: 'vector', width, height, paths }`: SVG path data in a `width` by `height` box with
+  the y axis pointing down, each path `{ d, fill?, stroke?, strokeWidth?, round? }` with
+  colours as `#rrggbb`, at most 500 paths. Sharp at any zoom and needs no font.
+- `{ type: 'png', bytes }`: a PNG file, embedded once however many pages draw it.
+
+The logo is drawn 12 points tall on the certificate, or less when that would make it wider
+than the 104-point column under the code. Without a logo the `name` is printed, shrunk to
+fit. A brand that is not valid (an empty name or one over 100 characters, a colour not
+written as `#rrggbb`, a vector logo without a size or paths, bytes that are not a PNG) throws
+`SignError('VALIDATION')` with `details.field`, for example `brand.logo.paths[0].fill`.
+Without `brand`, the page is drawn exactly as before.
+
 ### `certificatePdf(data, options?) → Promise<Uint8Array>`
 
 The same certificate as a PDF of its own, without the document: for someone who should see
@@ -195,12 +210,15 @@ put the certificates of several documents in one file. `options`: `font`.
 
 The certificate (`CertificateData`) followed by the audit trail of the same envelope, in one
 PDF: what the parties of a document signed with Aadhaar eSign get next to the signed file.
-`options`: `font`, and `networkAddresses` to print the address of each event.
+`options`: `font`, and `networkAddresses` to print the address of each event. The `brand` of
+the certificate is drawn on the audit trail pages too.
 
 ### `auditTrailPdf(data, options?) → Promise<Uint8Array>`
 
-The audit trail as a PDF. `data` is `{ envelope, events, timeZone?, generatedAt?, recordUrl? }`.
-A small Codevibe Sign logo sits at the top. Then the envelope (status, when it was sent and
+The audit trail as a PDF. `data` is
+`{ envelope, events, timeZone?, generatedAt?, recordUrl?, brand? }`. A small Codevibe Sign logo
+sits at the top after "Provided by", or the `brand` (as for the certificate, 11 points tall and
+at most 160 points wide). Then the envelope (status, when it was sent and
 completed, the head of the hash chain), each document with the SHA-256 of the original and of
 the signed file, each recipient with their role, method and status, and every event with its
 number, its time in `timeZone` and in UTC, what happened, who did it and, for a signature,

@@ -209,7 +209,8 @@ core's types. The page shows:
   public record page of the web app. The code is also a link in PDF readers; the address
   itself is not printed;
 - under the code, "Signing certificate provided by:" and a small Codevibe Sign logo, drawn as
-  vector paths so it needs no font;
+  vector paths so it needs no font, or your own `brand: { name, logo? }` in its place, with
+  `logo` as vector paths or a PNG;
 - `note`, when given: one line from the sender at the end, such as a company registration
   number.
 

@@ -20,14 +20,15 @@ pnpm add @codevibe_technology/sign-aadhaar @codevibe_technology/sign-core
 
 Node 22 or later. The package uses `fetch` and `node:crypto`.
 
-| Export                    | What it is                                                                                                                                                     |
-| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `EsignProvider`           | `createRequest`, `parseWebhook`, `fetchSignedDocument`, and optionally `fetchAuditTrail`, `webhookRef` and `checkCredentials`. Implement it to add a provider. |
-| `EsignRequest`            | `envelopeId`, `reference`, `recipient`, `documentBytes`, `documentName`, `callbackUrl`, `redirectUrl`, optional `signaturePositions`.                          |
-| `EsignEvent`              | `{ providerRef, status, signerName?, signedAt? }`.                                                                                                             |
-| `createLeegalityProvider` | The Leegality adapter. Options below.                                                                                                                          |
-| `computeLeegalityMac`     | The webhook `mac` for a document id, for tests and tooling.                                                                                                    |
-| `leegalityWebhookRef`     | The document id a Leegality webhook body names, read without verifying it.                                                                                     |
+| Export                    | What it is                                                                                                                                                                    |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `EsignProvider`           | `createRequest`, `parseWebhook`, `fetchSignedDocument`, and optionally `fetchAuditTrail`, `fetchStatus`, `webhookRef` and `checkCredentials`. Implement it to add a provider. |
+| `EsignRequest`            | `envelopeId`, `reference`, `recipient`, `documentBytes`, `documentName`, `callbackUrl`, `redirectUrl`, optional `signaturePositions`.                                         |
+| `EsignEvent`              | `{ providerRef, status, signerName?, signedAt? }`.                                                                                                                            |
+| `EsignRequestStatus`      | What `fetchStatus` answers: `signed`, `declined`, `failed`, `expired` or `pending`.                                                                                           |
+| `createLeegalityProvider` | The Leegality adapter. Options below.                                                                                                                                         |
+| `computeLeegalityMac`     | The webhook `mac` for a document id, for tests and tooling.                                                                                                                   |
+| `leegalityWebhookRef`     | The document id a Leegality webhook body names, read without verifying it.                                                                                                    |
 
 `reference` is your own id for one request, sent to Leegality as the `irn`; it defaults to
 `envelopeId`. Give each attempt its own when a signer can start again.
@@ -35,6 +36,14 @@ Node 22 or later. The package uses `fetch` and `node:crypto`.
 `webhookRef(rawBody)` reads the provider reference from a callback without checking anything.
 A server that holds several provider accounts uses it to find whose credentials must verify
 the callback; never act on it before `parseWebhook` has accepted the same body.
+
+`fetchStatus(providerRef)` asks the provider where a request stands, for a server its webhooks
+cannot reach. It answers `pending` while the request is open and `signed` only once the signed
+file can be fetched. The Leegality adapter reads Check transaction status for v3.x and 2.1
+requests (a rejection by any invitee is `declined`; v3.x cannot show a failed identity check,
+which stays `pending` there) and Check Pack Details for v4 packs, where an invitation that
+expired with a failure reason is `failed`. A reference the provider does not know throws
+`SignError('PROVIDER_ERROR')` with `details.reason: 'not_found'`.
 
 `checkCredentials()` makes one read-only call and resolves when the provider accepts the
 credentials; any other answer throws `SignError('PROVIDER_ERROR')`.

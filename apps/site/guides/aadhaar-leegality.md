@@ -343,7 +343,9 @@ eSign certificate and, when it differs, `providerSignerName`; a name that is not
 recipient's adds a `recipient.esign_name_differs` event.
 
 If you run `@codevibe_technology/sign-server` yourself, pass a provider in the `esign` option;
-see the [server reference](/api/server).
+see the [server reference](/api/server). If Leegality's webhooks cannot reach your server, set
+`esign.pollIntervalMs` (for example `120_000`) and the server asks Leegality about each open
+request that often instead, so a signature, a decline or a failed check shows within minutes.
 
 ## Use the library in your own backend
 
@@ -463,6 +465,8 @@ covers only the document id.
   and takes no workflow. A v4 request sets them too, and its provider reference is
   `v4:<packId>:<documentId>`.
 - Webhooks carry no signing time. Record the time you received the verified event.
+- `esign.fetchStatus?.(providerRef)` answers `signed`, `declined`, `failed`, `expired` or
+  `pending` from Leegality's status APIs, for a backend its webhooks cannot reach.
 - Provider failures throw `PROVIDER_ERROR` with `details.reason` and `details.retryable`;
   HTTP 429 throws `RATE_LIMITED`. Errors never contain the document or your credentials.
 
@@ -472,7 +476,7 @@ The full list of options is in the [API reference](/api/aadhaar).
 
 Leegality is the only provider today. eMudhra is planned as the second one. Both sit behind the
 `EsignProvider` interface (`createRequest`, `parseWebhook`, `fetchSignedDocument`, and
-optionally `fetchAuditTrail`), so you can
+optionally `fetchAuditTrail` and `fetchStatus`), so you can
 add another provider yourself. Pull requests are welcome.
 
 ## Next
