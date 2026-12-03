@@ -1,5 +1,32 @@
 # @codevibe_technology/sign-server
 
+## 0.3.0
+
+### Minor Changes
+
+- dbd4daf: The signing certificate and the audit trail can carry your own brand in place of the Codevibe
+  Sign logo: `brand: { name, logo? }` in `sign-pdf`, with the logo as vector paths or a PNG, and
+  the `certificateBrand(workspaceId)` option in `sign-server`. Without a brand every page is drawn
+  exactly as before.
+- dbd4daf: `EsignProvider` has an optional `fetchStatus(providerRef)` that answers `signed`, `declined`,
+  `failed`, `expired` or `pending`; the Leegality provider implements it for v3.x, 2.1 and v4
+  requests. With the new `esign.pollIntervalMs`, `tick()` in `sign-server` asks the provider about
+  open requests and settles them as a verified webhook would, so a server the provider cannot
+  reach sees a signature, a decline or a failure within minutes. Polling is off by default; the
+  built-in stores gain `claimPoll` and migration `0007_esign_poll` adds its column.
+- dbd4daf: Where the server already knows the workspace it now passes it to the store: `load` and
+  `listEvents` take an optional `{ workspaceId }` scope and `commit` gets `options.workspaceId` on
+  every save. The built-in stores ignore it, so existing stores keep working; yours may use it to
+  set a tenant context.
+
+### Patch Changes
+
+- Updated dependencies [dbd4daf]
+- Updated dependencies [dbd4daf]
+  - @codevibe_technology/sign-pdf@0.3.0
+  - @codevibe_technology/sign-aadhaar@0.3.0
+  - @codevibe_technology/sign-core@0.3.0
+
 ## 0.2.1
 
 ### Patch Changes
