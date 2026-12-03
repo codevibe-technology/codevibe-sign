@@ -56,6 +56,7 @@ export interface Runtime {
   workspaceMail?: (workspaceId: string) => Promise<WorkspaceMail | null>;
   certificateNote?: (workspaceId: string) => Promise<string | null>;
   certificateDetails?: SignServerOptions['certificateDetails'];
+  certificateBrand?: SignServerOptions['certificateBrand'];
   timeZone?: string;
   workspaceTimeZone?: (workspaceId: string) => Promise<string | null>;
   apiKeys: StoredApiKey[];
@@ -180,6 +181,7 @@ export function createRuntime(options: SignServerOptions, pdf: PdfEngine): Runti
     ...(options.workspaceMail ? { workspaceMail: options.workspaceMail } : {}),
     ...(options.certificateNote ? { certificateNote: options.certificateNote } : {}),
     ...(options.certificateDetails ? { certificateDetails: options.certificateDetails } : {}),
+    ...(options.certificateBrand ? { certificateBrand: options.certificateBrand } : {}),
     ...(options.timeZone ? { timeZone: checkedTimeZone(options.timeZone) } : {}),
     ...(options.workspaceTimeZone ? { workspaceTimeZone: options.workspaceTimeZone } : {}),
     apiKeys: normalizeApiKeys(options.apiKeys, options.authenticate !== undefined),

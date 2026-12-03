@@ -79,6 +79,7 @@ export async function runSeal(
   const workspaceId = stored?.workspaceId ?? DEFAULT_WORKSPACE;
   const note = rt.certificateNote ? await rt.certificateNote(workspaceId) : null;
   const details = (await rt.certificateDetails?.({ workspaceId, envelope })) ?? null;
+  const brand = (await rt.certificateBrand?.(workspaceId)) ?? null;
   const timeZone = await timeZoneFor(rt, workspaceId);
   const history = await rt.store.listEvents(envelope.id);
   const done = sealedIds(history);
@@ -125,6 +126,7 @@ export async function runSeal(
       ...(details?.sender ? { sender: details.sender } : {}),
       ...(details?.recordUrl ? { recordUrl: details.recordUrl } : {}),
       ...(note ? { note } : {}),
+      ...(brand ? { brand } : {}),
       ...(timeZone ? { timeZone } : {}),
     };
     const ref = envelope.recipients.find((r) => r.esign?.status === 'signed')?.esign?.ref;

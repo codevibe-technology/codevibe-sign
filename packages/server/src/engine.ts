@@ -8,6 +8,9 @@ import type {
   Recipient,
 } from '@codevibe_technology/sign-core';
 import * as signPdf from '@codevibe_technology/sign-pdf';
+import type { CertificateBrand } from '@codevibe_technology/sign-pdf';
+
+export type { CertificateBrand };
 
 export interface PdfInfo {
   pageCount: number;
@@ -94,6 +97,8 @@ export interface CertificateInput extends CertificateDetails {
   events: AuditEvent[];
   /** The workspace's line for the end of the certificate, from `certificateNote`. */
   note?: string;
+  /** Drawn in place of the Codevibe Sign lockup, from `certificateBrand`. */
+  brand?: CertificateBrand;
   /** IANA zone the times are also shown in, next to UTC. */
   timeZone?: string;
   /**
@@ -174,6 +179,8 @@ export interface AuditTrailInput {
   timeZone?: string;
   /** Print the network address of each event where one was recorded. */
   networkAddresses?: boolean;
+  /** Drawn in place of the Codevibe Sign lockup, from `certificateBrand`. */
+  brand?: CertificateBrand;
 }
 
 export const defaultPdfEngine: PdfEngine = {

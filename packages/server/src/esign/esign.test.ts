@@ -964,6 +964,13 @@ describe('sealing after an eSign', () => {
     return { h, hooks, calls, envelope, token, docId, ref, download, events, receipt };
   }
 
+  it('puts the workspace brand on the certificate and audit trail of an Aadhaar eSign', async () => {
+    const { download } = await completed({}, undefined, {
+      certificateBrand: async () => ({ name: 'Hrvibe' }),
+    });
+    expect((await download('certificate')).text).toContain('brand=Hrvibe');
+  });
+
   it('seals the signed file as it came and gives the certificate and audit trail apart', async () => {
     const { h, calls, envelope, docId, ref, download, events, receipt } = await completed();
     expect(calls).toEqual(['countersign']);

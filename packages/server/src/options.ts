@@ -8,7 +8,7 @@ import type {
   Envelope,
   RandomSource,
 } from '@codevibe_technology/sign-core';
-import type { CertificateDetails, PdfEngine, SealTrust } from './engine';
+import type { CertificateBrand, CertificateDetails, PdfEngine, SealTrust } from './engine';
 import type { Logger } from './errors';
 import type { EsignOptions } from './esign/types';
 import type { RateLimiter } from './http/rate-limit';
@@ -221,6 +221,12 @@ export interface SignServerOptions {
     workspaceId: string;
     envelope: Envelope;
   }) => Promise<CertificateDetails | null>;
+  /**
+   * Who provides the signing certificate and audit trail of a workspace's envelopes: a name
+   * and a vector or PNG logo, drawn in place of the Codevibe Sign lockup. Read each time one
+   * of those files is drawn. Return null to keep the default lockup.
+   */
+  certificateBrand?: (workspaceId: string) => Promise<CertificateBrand | null>;
   /**
    * IANA time zone, for example `Asia/Kolkata`, for the dates printed on signed documents:
    * "date signed" fields, the line under each signature, and the local time next to UTC on

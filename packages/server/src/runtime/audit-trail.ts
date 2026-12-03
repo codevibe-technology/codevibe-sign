@@ -16,12 +16,15 @@ export async function auditTrailFile(
 ): Promise<Uint8Array | null> {
   if (!rt.pdf.auditTrailPdf) return null;
   const events = await rt.store.listEvents(envelope.id);
-  const timeZone = await timeZoneFor(rt, workspaceId ?? DEFAULT_WORKSPACE);
+  const owner = workspaceId ?? DEFAULT_WORKSPACE;
+  const timeZone = await timeZoneFor(rt, owner);
+  const brand = (await rt.certificateBrand?.(owner)) ?? null;
   return rt.pdf.auditTrailPdf({
     envelope,
     events,
     networkAddresses: true,
     ...(timeZone ? { timeZone } : {}),
+    ...(brand ? { brand } : {}),
   });
 }
 

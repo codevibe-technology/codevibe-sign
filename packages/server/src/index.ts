@@ -23,6 +23,7 @@ export {
   type PdfInfo,
   type PageBox,
   type SealOptions,
+  type CertificateBrand,
   type CertificateDetails,
   type CertificateInput,
   type AuditTrailInput,
