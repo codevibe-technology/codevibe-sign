@@ -1,5 +1,16 @@
 # codevibe-sign
 
+## 0.2.1
+
+### Patch Changes
+
+- 3e92030: The README shows the demo video and GIF on npm: a YouTube thumbnail that links to the
+  3-minute demo, and the 30-second demo GIF loaded from GitHub.
+- Updated dependencies [3e92030]
+  - @codevibe_technology/sign-core@0.2.1
+  - @codevibe_technology/sign-pdf@0.2.1
+  - @codevibe_technology/sign-client@0.2.1
+
 ## 0.2.0
 
 ### Patch Changes

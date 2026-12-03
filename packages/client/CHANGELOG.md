@@ -1,5 +1,12 @@
 # @codevibe_technology/sign-client
 
+## 0.2.1
+
+### Patch Changes
+
+- 3e92030: The README shows the demo video and GIF on npm: a YouTube thumbnail that links to the
+  3-minute demo, and the 30-second demo GIF loaded from GitHub.
+
 ## 0.2.0
 
 No changes in this release.
