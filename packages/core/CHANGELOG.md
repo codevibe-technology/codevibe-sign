@@ -1,5 +1,9 @@
 # @codevibe_technology/sign-core
 
+## 0.3.0
+
+No changes in this release.
+
 ## 0.2.1
 
 ### Patch Changes

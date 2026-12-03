@@ -1,5 +1,18 @@
 # @codevibe_technology/sign-pdf
 
+## 0.3.0
+
+### Minor Changes
+
+- dbd4daf: The signing certificate and the audit trail can carry your own brand in place of the Codevibe
+  Sign logo: `brand: { name, logo? }` in `sign-pdf`, with the logo as vector paths or a PNG, and
+  the `certificateBrand(workspaceId)` option in `sign-server`. Without a brand every page is drawn
+  exactly as before.
+
+### Patch Changes
+
+- @codevibe_technology/sign-core@0.3.0
+
 ## 0.2.1
 
 ### Patch Changes

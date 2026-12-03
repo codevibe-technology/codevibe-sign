@@ -1,5 +1,14 @@
 # codevibe-sign
 
+## 0.3.0
+
+### Patch Changes
+
+- Updated dependencies [dbd4daf]
+  - @codevibe_technology/sign-pdf@0.3.0
+  - @codevibe_technology/sign-client@0.3.0
+  - @codevibe_technology/sign-core@0.3.0
+
 ## 0.2.1
 
 ### Patch Changes
