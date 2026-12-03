@@ -146,6 +146,23 @@ kept as `.env.bak-<time>`.
 `./set-secret.sh --unset NAME` removes a variable. `restart.sh` builds nothing and takes
 under a minute; it prints `web is healthy` when done.
 
+`set-secret.sh` refuses a badly pasted value and writes nothing: an empty value, more than
+one line, a space or tab at the start or end, a control character, or a value wrapped in
+quotes. Paste the raw value only. A space or quote inside the value, or a known setting
+without its usual shape (Google and Razorpay keys, URLs, the 32-character secrets, switches
+and numbers), gets a warning and needs a `y` to be written, or `--yes` without a terminal.
+Messages say what is wrong, never the value.
+
+`restart.sh` keeps the site up when a setting is wrong:
+
+- Before anything is stopped, it checks that docker compose can read `.env` and runs the
+  app's settings check (`ops/env-check.mjs`) in a throwaway container from the same image.
+  If a setting is wrong it names it, stops, and the running app keeps its old settings.
+- If the check passes, it recreates the app container and waits until it is healthy.
+- If the app still does not become healthy, it saves the failed file as
+  `.env.rejected-<time>`, puts back the newest `.env.bak-<time>`, starts the app with it and
+  says `ROLLED BACK`. Backups are never deleted. `./restart.sh --no-rollback` skips this step.
+
 ## Health
 
 ```sh

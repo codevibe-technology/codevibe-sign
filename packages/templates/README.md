@@ -19,6 +19,16 @@
   <a href="https://github.com/codevibe-technology/codevibe-sign">GitHub</a>
 </p>
 
+<p align="center">
+  <a href="https://youtu.be/nuT4E2BcrPw"><img src="https://img.youtube.com/vi/nuT4E2BcrPw/maxresdefault.jpg" alt="Codevibe Sign launch video on YouTube: get documents signed, keep the proof. A sealed offer letter with its signing certificate and the signing page on a phone" width="80%"></a>
+  <br>
+  <a href="https://youtu.be/nuT4E2BcrPw"><b>Watch the 3-minute demo on YouTube</b></a>: sending a PDF, signing it on a phone and checking the sealed file.
+</p>
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/codevibe-technology/codevibe-sign/main/.github/assets/demo.gif" alt="Codevibe Sign in about 30 seconds: a PDF is uploaded, two recipients are added and signature fields are placed; the first person signs on a phone with a one-time code; the result is one sealed PDF with a certificate page and a QR code, and the verify page says the seal is valid" width="100%">
+</p>
+
 # @codevibe_technology/sign-templates
 
 Reusable signing templates for Codevibe Sign. A template describes an envelope once (documents,

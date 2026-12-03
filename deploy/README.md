@@ -9,8 +9,8 @@ a self-hosted install (`PLAN_MODE=self-hosted`).
 | `compose.yml`   | The `web` service (the published image, or built from `apps/web/Dockerfile`) and `db` (PostgreSQL). |
 | `.env.example`  | Every setting, with notes. Copy it to `.env`.                                                       |
 | `secrets/`      | `seal.p12`, the certificate that seals signed PDFs. Never committed.                                |
-| `set-secret.sh` | Sets one variable in `.env` without showing its value (step 12).                                    |
-| `restart.sh`    | Starts the app again with the current `.env`, without building (step 12).                           |
+| `set-secret.sh` | Sets one variable in `.env` without showing its value; refuses badly pasted values (step 12).       |
+| `restart.sh`    | Checks `.env`, starts the app again without building, and rolls back if it fails (step 12).         |
 
 Data lives in two named volumes: `codevibe-sign_sign-db` (the database) and
 `codevibe-sign_sign-files` (uploaded and sealed PDFs, logos). Both must be backed up.
@@ -418,6 +418,31 @@ cd /opt/codevibe-sign/src/deploy     # the folder with compose.yml
 ```
 
 `./set-secret.sh --unset NAME` removes a variable. An upgrade (step 11) also picks up `.env`.
+
+`set-secret.sh` refuses a badly pasted value and writes nothing: an empty value, more than
+one line, a space or tab at the start or end, a control character, or a value wrapped in
+quotes. Paste the raw value only. One trailing carriage return is dropped. Some values get a
+warning and need a `y` to be written: a space or quote inside (some real passwords have
+them), or a setting that does not have its usual shape (`GOOGLE_CLIENT_ID`,
+`GOOGLE_CLIENT_SECRET`, `RAZORPAY_KEY_ID`, `DATABASE_URL`, any other `*_URL`, the 32-character
+secrets, true or false switches, whole numbers and `SIGN_HOST`). Without a terminal, pass
+`--yes` to accept a warning. Messages say what is wrong, never the value.
+
+`restart.sh` keeps the site up when a setting is wrong:
+
+1. Before anything is stopped, it checks that docker compose can read `.env`, then runs the
+   app's settings check (`ops/env-check.mjs`) in a throwaway container from the same image,
+   which Traefik ignores. If a setting is wrong it names it (never its value), stops, and the
+   running container carries on with the settings it had.
+2. If the check passes, it recreates the `web` container and waits until it is healthy.
+3. If the new container does not become healthy, it saves the failed file as
+   `.env.rejected-<time>`, puts back the newest `.env.bak-<time>` (the copy `set-secret.sh`
+   made just before your change), recreates the container and waits again. It then says
+   `ROLLED BACK` and exits with an error, so you know the change did not take. Backups are
+   never deleted; see `docker compose logs web` for why the app did not start.
+
+`./restart.sh --no-rollback` leaves a failed `.env` in place instead. Images older than 0.2.1
+have no settings check; `restart.sh` then relies on the health check and the rollback.
 
 ### Settings
 
