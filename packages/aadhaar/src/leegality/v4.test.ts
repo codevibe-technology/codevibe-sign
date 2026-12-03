@@ -550,3 +550,47 @@ describe('v4 references', () => {
     for (const ref of ['DOC123', 'v4:', 'v4:a', 'v4:a:b:c']) expect(parseV4Ref(ref)).toBeNull();
   });
 });
+
+describe('status of a v4 pack', () => {
+  const ref = v4Ref(PACK, DOC);
+  const statusOf = async (body: unknown) => {
+    const { provider, fetch } = setup(() => json(body));
+    return { status: await provider.fetchStatus!(ref), fetch };
+  };
+  const withFailure = (invitation: string, failureReason: string | null) => {
+    const body = packDetails(invitation);
+    body.data.invitations[0]!.inviteeDetails[0]!.invitationStatus.failureReason =
+      failureReason as null;
+    return body;
+  };
+
+  it('reads Check Pack Details for the pack', async () => {
+    const { status, fetch } = await statusOf(packDetails('SENT'));
+    expect(status).toBe('pending');
+    expect(fetch.mock.calls[0]![0]).toBe(
+      `https://sandbox.leegality.com/api/v4/packs?packId=${PACK}`,
+    );
+  });
+
+  it('answers signed once the signer signed and the document is complete', async () => {
+    expect((await statusOf(packDetails('SIGNED', 'COMPLETED'))).status).toBe('signed');
+    expect((await statusOf(packDetails('SIGNED'))).status).toBe('pending');
+  });
+
+  it('answers declined, expired, or failed when a verification failure expired it', async () => {
+    expect((await statusOf(packDetails('SIGNER_REJECTED'))).status).toBe('declined');
+    expect((await statusOf(packDetails('EXPIRED'))).status).toBe('expired');
+    expect((await statusOf(withFailure('EXPIRED', 'AADHAAR_OTP_ATTEMPTS_EXHAUSTED'))).status).toBe(
+      'failed',
+    );
+  });
+
+  it('throws for a pack that does not hold the document', async () => {
+    const body = packDetails('SIGNED', 'COMPLETED');
+    body.data.documents[0]!.documentId = 'other';
+    const { provider } = setup(() => json(body));
+    const error = await caught(provider.fetchStatus!(ref));
+    expect(error.code).toBe('PROVIDER_ERROR');
+    expect(error.details).toMatchObject({ reason: 'not_found' });
+  });
+});

@@ -411,6 +411,8 @@ How it runs:
 | `webhookRef`                 | Reads the provider reference from a callback body for a provider other than Leegality.                                                                                                                    |
 | `sessionTtlMs`               | How long the server waits for a started eSign and keeps what `onStart` reserved. Default 24 hours, never past the envelope's expiry. Set it at least as long as the provider keeps its signing page open. |
 | `acceptUnreadableSignatures` | Accept a provider file whose signature the server cannot check, and note it on the record. Off by default: such a file fails the eSign.                                                                   |
+| `pollIntervalMs`             | Ask the provider (`fetchStatus`) about each open request this often from `tick()`, for a server its webhooks cannot reach. At least 30 000; off by default. Acts exactly as a verified webhook would.     |
+| `pollBatch`                  | Most requests one `tick()` asks the provider about. Default 20.                                                                                                                                           |
 
 A signer who starts again with other values gets a new request, and `onStart` runs again:
 the first request stays reserved until it runs out, because the provider can still sign it.
@@ -485,6 +487,10 @@ read when the envelope is sealed.
 envelope, and a link to a page of yours that shows its record, printed as a QR code and as
 text. It is called once when a completed envelope is sealed, so it can create the record
 then. Without it the certificate names no sender and carries no code.
+
+`certificateBrand(workspaceId)` returns `{ name, logo? }`, drawn in place of the Codevibe Sign
+logo on that workspace's certificates and audit trails; `logo` is vector paths or a PNG. Return
+null to keep the default.
 
 ## Errors
 

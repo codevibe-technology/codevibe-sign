@@ -5,6 +5,8 @@ const HELD = new Set(['starting', 'pending', 'superseded']);
 
 export function memoryEsignSessions(): EsignSessionStore {
   const rows = new Map<string, EsignSession>();
+  /** When each session was last handed out by `claimPoll`. */
+  const checked = new Map<string, number>();
   const copy = (session: EsignSession) => structuredClone(session);
   const newestFirst = (a: EsignSession, b: EsignSession) =>
     b.createdAt.getTime() - a.createdAt.getTime();
@@ -100,6 +102,20 @@ export function memoryEsignSessions(): EsignSessionStore {
         .sort((a, b) => a.updatedAt.getTime() - b.updatedAt.getTime())
         .slice(0, limit)
         .map(copy);
+    },
+    async claimPoll(now, checkedBefore, limit) {
+      const last = (r: EsignSession) => checked.get(r.id) ?? r.createdAt.getTime();
+      const claimed = [...rows.values()]
+        .filter(
+          (r) =>
+            (r.status === 'pending' || r.status === 'superseded') &&
+            r.providerRef !== null &&
+            last(r) <= checkedBefore.getTime(),
+        )
+        .sort((a, b) => last(a) - last(b))
+        .slice(0, Math.max(0, limit));
+      for (const row of claimed) checked.set(row.id, now.getTime());
+      return claimed.map(copy);
     },
   };
 }

@@ -13,6 +13,22 @@ the minor version and says so in its first line.
 
 ## Unreleased
 
+### For products that embed the server
+
+- The signing certificate and the audit trail can carry your own brand instead of the Codevibe
+  Sign logo: `brand: { name, logo? }` in `sign-pdf`, with the logo as vector paths or a PNG,
+  and `certificateBrand(workspaceId)` in `sign-server`. Without one, every page is drawn exactly
+  as before.
+- A server that Leegality's webhooks cannot reach can poll instead. Set
+  `esign.pollIntervalMs` (30 seconds or more) and `tick()` asks the provider about each open
+  Aadhaar eSign request, so a signature, a decline or a failed check shows within minutes; a
+  decline is recorded as a decline, not as an expired request a day later. It uses the new
+  optional `fetchStatus` on `EsignProvider`, which the Leegality provider implements. Polling
+  is off by default. Migration `0007_esign_poll` adds one column for it.
+- The server passes the workspace to your store where it knows it: `load` and `listEvents`
+  take an optional `{ workspaceId }`, and `commit` carries `options.workspaceId` on every
+  save. The built-in stores ignore it.
+
 ### Packages
 
 - Each package README on npm now shows the demo: a YouTube thumbnail that links to the

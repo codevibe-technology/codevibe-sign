@@ -40,8 +40,10 @@ export function receiptRoutes(rt: Runtime) {
     return { ...stored, recipient };
   }
 
-  async function sealedIds(envelopeId: string) {
-    const events = await rt.store.listEvents(envelopeId);
+  async function sealedIds(envelopeId: string, workspaceId: string | undefined) {
+    const events = await rt.store.listEvents(envelopeId, {
+      workspaceId: workspaceId ?? DEFAULT_WORKSPACE,
+    });
     return {
       sealed: new Set(
         events
@@ -55,7 +57,7 @@ export function receiptRoutes(rt: Runtime) {
 
   app.get('/', async (c) => {
     const { envelope, recipient, workspaceId } = await resolve(c);
-    const { sealed, certificates, withTrail } = await sealedIds(envelope.id);
+    const { sealed, certificates, withTrail } = await sealedIds(envelope.id, workspaceId);
     return c.json(
       receiptView(
         envelope,
@@ -86,7 +88,8 @@ export function receiptRoutes(rt: Runtime) {
     const sealed =
       envelope.status === 'completed' ? await rt.files.get(key(envelope.id, document.id)) : null;
     if (!sealed) throw new SignError('INVALID_STATE', 'The signed copy is not ready yet');
-    const withTrail = certificate && (await sealedIds(envelope.id)).withTrail.has(document.id);
+    const withTrail =
+      certificate && (await sealedIds(envelope.id, workspaceId)).withTrail.has(document.id);
     return pdfResponse(
       c,
       sealed,

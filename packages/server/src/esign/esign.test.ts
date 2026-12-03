@@ -714,6 +714,172 @@ describe('the provider reports back', () => {
   });
 });
 
+describe('polling the provider', () => {
+  const MINUTE = 60_000;
+  const polling = (provider?: FakeEsignProvider, esign: Partial<EsignOptions> = {}) =>
+    setup({ ...(provider ? { provider } : {}), esign: { pollIntervalMs: MINUTE, ...esign } });
+  const recipientEsign = async (h: Harness, id: string) =>
+    (await statusOf(h, id)).recipients.find((r) => r.email === 'ravi@example.com')!.esign;
+
+  it('does not poll unless asked to', async () => {
+    const { h, provider, hooks } = setup();
+    const { envelope, start } = await readyForRavi(h);
+    await start();
+    provider.finish(provider.requests[0]!.ref, 'declined');
+    h.advance(10 * MINUTE);
+    await h.server.tick();
+    expect(provider.statusCalls).toEqual([]);
+    expect((await statusOf(h, envelope.id)).status).toBe('in_progress');
+    expect(hooks).toEqual(['start']);
+  });
+
+  it('learns of a signature within the interval, without a webhook', async () => {
+    const { h, provider, hooks } = polling();
+    const { envelope, start } = await readyForRavi(h);
+    await start();
+    provider.finish(provider.requests[0]!.ref);
+    await h.server.tick();
+    // Not polled before an interval has passed since the signer started.
+    expect(provider.statusCalls).toEqual([]);
+    h.advance(MINUTE + 1000);
+    await h.server.tick();
+    expect(provider.statusCalls).toEqual([provider.requests[0]!.ref]);
+    expect((await statusOf(h, envelope.id)).status).toBe('completed');
+    expect(hooks).toEqual(['start', 'signed']);
+    h.advance(MINUTE + 1000);
+    await h.server.tick();
+    expect(provider.statusCalls).toHaveLength(1);
+  });
+
+  it('declines the envelope when the provider reports a decline, not as expired', async () => {
+    const { h, provider, hooks } = polling();
+    const { envelope, start } = await readyForRavi(h);
+    await start();
+    provider.finish(provider.requests[0]!.ref, 'declined');
+    h.advance(MINUTE + 1000);
+    await h.server.tick();
+    const after = await statusOf(h, envelope.id);
+    expect(after.status).toBe('declined');
+    expect(await recipientEsign(h, envelope.id)).toMatchObject({ status: 'declined' });
+    expect(hooks).toEqual(['start', 'declined']);
+    const events = (await h.call('GET', `/v1/envelopes/${envelope.id}/events`)).json.events as {
+      action: string;
+      data?: Record<string, unknown>;
+    }[];
+    expect(events.find((e) => e.action === 'recipient.declined')?.data).toMatchObject({
+      reason: 'Declined at the eSign provider',
+    });
+    h.advance(25 * 60 * MINUTE);
+    await h.server.tick();
+    expect(hooks).toEqual(['start', 'declined']);
+  });
+
+  it('records a failed or expired eSign and lets the signer start again', async () => {
+    for (const outcome of ['failed', 'expired'] as const) {
+      const { h, provider, hooks } = polling();
+      const { envelope, start } = await readyForRavi(h);
+      await start();
+      provider.finish(provider.requests[0]!.ref, outcome);
+      h.advance(MINUTE + 1000);
+      await h.server.tick();
+      expect(hooks).toEqual(['start', outcome]);
+      expect(await recipientEsign(h, envelope.id)).toMatchObject({ status: outcome });
+      const events = (await h.call('GET', `/v1/envelopes/${envelope.id}/events`)).json.events as {
+        action: string;
+        data?: Record<string, unknown>;
+      }[];
+      expect(events.find((e) => e.action === 'recipient.esign_failed')?.data).toMatchObject({
+        reason: outcome === 'failed' ? 'provider_failed' : 'provider_expired',
+      });
+      expect((await statusOf(h, envelope.id)).status).toBe('in_progress');
+      expect((await start()).status).toBe(200);
+      expect(provider.requests).toHaveLength(2);
+    }
+  });
+
+  it('leaves a pending request alone and asks again after the interval', async () => {
+    const { h, provider, hooks } = polling();
+    const { envelope, start } = await readyForRavi(h);
+    await start();
+    h.advance(MINUTE + 1000);
+    await h.server.tick();
+    await h.server.tick();
+    expect(provider.statusCalls).toHaveLength(1);
+    h.advance(MINUTE);
+    await h.server.tick();
+    expect(provider.statusCalls).toHaveLength(2);
+    expect((await statusOf(h, envelope.id)).status).toBe('in_progress');
+    expect(hooks).toEqual(['start']);
+  });
+
+  it('acts once when a webhook and the poll report the same decline', async () => {
+    for (const order of ['webhook first', 'poll first']) {
+      const { h, provider, hooks } = polling();
+      const { envelope, start } = await readyForRavi(h);
+      await start();
+      const ref = provider.requests[0]!.ref;
+      provider.finish(ref, 'declined');
+      const webhook = () => h.call('POST', WEBHOOK, { body: provider.webhook(ref, 'declined') });
+      const poll = async () => {
+        h.advance(MINUTE + 1000);
+        await h.server.tick();
+      };
+      if (order === 'webhook first') {
+        expect((await webhook()).status).toBe(200);
+        await poll();
+      } else {
+        await poll();
+        expect((await webhook()).status).toBe(200);
+      }
+      expect(hooks).toEqual(['start', 'declined']);
+      expect(count(await actions(h, envelope.id), 'recipient.declined')).toBe(1);
+      expect(count(await actions(h, envelope.id), 'envelope.declined')).toBe(1);
+    }
+  });
+
+  it('logs a status call that fails and still polls the other requests', async () => {
+    const { h, provider, hooks } = polling();
+    const one = await readyForRavi(h);
+    await one.start();
+    const two = await readyForRavi(h);
+    await two.start();
+    provider.finish(provider.requests[1]!.ref);
+    provider.failNextStatus();
+    h.advance(MINUTE + 1000);
+    await h.server.tick();
+    expect(provider.statusCalls).toHaveLength(2);
+    expect(h.logs).toContainEqual(
+      expect.objectContaining({ level: 'warn', message: 'esign status check failed' }),
+    );
+    expect((await statusOf(h, two.envelope.id)).status).toBe('completed');
+    expect((await statusOf(h, one.envelope.id)).status).toBe('in_progress');
+    expect(hooks).toEqual(['start', 'start', 'signed']);
+  });
+
+  it('finds a signature through the file when the provider has no status call', async () => {
+    const provider = fakeEsignProvider({ status: false });
+    const { h, hooks } = polling(provider);
+    const { envelope, start } = await readyForRavi(h);
+    await start();
+    h.advance(MINUTE + 1000);
+    await h.server.tick();
+    expect((await statusOf(h, envelope.id)).status).toBe('in_progress');
+    provider.finish(provider.requests[0]!.ref);
+    h.advance(MINUTE + 1000);
+    await h.server.tick();
+    expect((await statusOf(h, envelope.id)).status).toBe('completed');
+    expect(hooks).toEqual(['start', 'signed']);
+  });
+
+  it('refuses a poll interval under 30 seconds', () => {
+    for (const pollIntervalMs of [1000, 0, -1, Number.NaN, 1.5e3]) {
+      expect(() => polling(undefined, { pollIntervalMs })).toThrow(/pollIntervalMs/);
+    }
+    expect(() => polling(undefined, { pollBatch: 0 })).toThrow(/pollBatch/);
+    expect(() => polling(undefined, { pollIntervalMs: 30_000, pollBatch: 5 })).not.toThrow();
+  });
+});
+
 describe('time and the envelope around an eSign', () => {
   it('expires a session after a last look and lets the signer start again', async () => {
     const { h, provider, hooks } = setup();
@@ -963,6 +1129,13 @@ describe('sealing after an eSign', () => {
     };
     return { h, hooks, calls, envelope, token, docId, ref, download, events, receipt };
   }
+
+  it('puts the workspace brand on the certificate and audit trail of an Aadhaar eSign', async () => {
+    const { download } = await completed({}, undefined, {
+      certificateBrand: async () => ({ name: 'Hrvibe' }),
+    });
+    expect((await download('certificate')).text).toContain('brand=Hrvibe');
+  });
 
   it('seals the signed file as it came and gives the certificate and audit trail apart', async () => {
     const { h, calls, envelope, docId, ref, download, events, receipt } = await completed();

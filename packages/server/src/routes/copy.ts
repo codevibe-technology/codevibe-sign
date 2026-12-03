@@ -6,6 +6,7 @@ import { enforce } from '../http/rate-limit';
 import { verifyCopyClaim } from '../http/session';
 import { auditTrailFile, certificateWithAuditTrailName } from '../runtime/audit-trail';
 import type { Runtime } from '../runtime/context';
+import { DEFAULT_WORKSPACE } from '../tenancy';
 import { certificateFileKey, certificatesWithAuditTrail, sealedFileKey } from '../runtime/seal';
 
 const linkInvalid = () =>
@@ -47,7 +48,11 @@ export function copyRoutes(rt: Runtime) {
     if (!sealed) throw new SignError('INVALID_STATE', 'The signed copy is not ready yet');
     const withTrail =
       certificate &&
-      certificatesWithAuditTrail(await rt.store.listEvents(envelope.id)).has(document.id);
+      certificatesWithAuditTrail(
+        await rt.store.listEvents(envelope.id, {
+          workspaceId: stored?.workspaceId ?? DEFAULT_WORKSPACE,
+        }),
+      ).has(document.id);
     return pdfResponse(
       c,
       sealed,

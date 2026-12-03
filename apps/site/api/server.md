@@ -192,6 +192,8 @@ it, an envelope with such a recipient cannot be sent (`ESIGN_UNAVAILABLE`).
 | `onStart(input)`         | Called before the provider, for example to reserve a credit. Throw `SignError('ESIGN_UNAVAILABLE', message, { reason })` to refuse.  |
 | `onEnd(input)`           | Called once per outcome (`signed`, `declined`, `expired`, `failed`) with the same `ref`. Retried by `tick()` until it returns.       |
 | `sessionTtlMs`           | How long the server waits for a started eSign. Default 24 hours, never past the envelope's expiry.                                   |
+| `pollIntervalMs`         | Ask the provider about each open request this often from `tick()`, at least 30 000. Off by default. See below.                       |
+| `pollBatch`              | Most requests one `tick()` asks about. Default 20.                                                                                   |
 
 The signing page posts the signer's values to `POST /v1/sign/:token/esign` and sends them to
 the `signUrl` it answers. The provider reports to `POST /v1/esign/webhooks/<provider>`; the
@@ -199,6 +201,37 @@ page can also poll `GET /v1/sign/:token/esign`. The seal is added after the prov
 signature without rewriting its file, and the signing certificate is a separate sealed PDF
 (`?version=certificate`). See [Aadhaar eSign with Leegality](/guides/aadhaar-leegality) for the
 flow and its rules.
+
+A server the provider's webhooks cannot reach, for example one inside a company network, sets
+`pollIntervalMs`. Each `tick()` then asks the provider (`fetchStatus`) about open requests
+that have waited that long since they were last asked about, and acts on the answer exactly
+as on a verified webhook: a signature completes the signer, a decline declines the envelope,
+and a failure or expiry is recorded so the signer can start again. A webhook and a poll that
+report the same outcome act once. A provider without `fetchStatus` is only checked for the
+signed file. Polling needs the store's `claimPoll`, which the built-in stores have (migration
+`0007_esign_poll` adds its column); a custom store without it is never polled.
+
+## Certificate brand
+
+`certificateBrand(workspaceId)` returns the brand drawn in place of the Codevibe Sign logo on a
+workspace's signing certificates and audit trails, including the certificate and audit trail
+file that goes with an Aadhaar eSign: `{ name, logo? }`, where `logo` is vector paths or a PNG
+(see [sign-pdf](/api/pdf)). It is
+read each time one of those files is drawn. Return null, or leave the option out, to keep the
+default logo.
+
+```ts
+const sign = createSignServer({
+  // ...
+  certificateBrand: async () => ({
+    name: 'Acme HR',
+    logo: { type: 'png', bytes: readFileSync('./brand/logo.png') },
+  }),
+  sealer: { p12, passphrase, reason: 'Sealed by Acme HR' },
+});
+```
+
+The seal's reason, which PDF readers show, is `sealer.reason`.
 
 ## Errors
 
@@ -245,6 +278,11 @@ minute: it also sends due reminders and expires envelopes.
 - Stores: `memoryStore()`, `postgresStore(urlOrSql)` with `migrate(sql)`. Migrations are
   also exported as `migrations` for your own tooling. A custom `ServerStore` must make
   `issueOtp` and `updateOtp` atomic and refuse a second audit event with the same `seq`.
+  Where the server already knows the workspace, it passes it to your store: `load(id, scope)`
+  and `listEvents(id, scope)` get `{ workspaceId }`, and `commit` gets `options.workspaceId` on
+  every save, not only the first. Use it, for example, to set a tenant context; it never
+  changes which envelope a call finds. Reads made before any workspace is known (a signing
+  link, a job, public verify) come without it.
 - Files: `localFileStore(dir)`, `memoryFileStore()`.
 - Mail: `smtpMailer({ transport, from, messageIdDomain })`, `consoleMailer()`.
 - OTP: `mailOtpSender(mailer)`, `consoleOtpSender()`. Bring your own `OtpSender` for SMS.

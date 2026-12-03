@@ -79,7 +79,7 @@ export const originalFileKey = (envelopeId: Id, index: number) =>
  * reported exactly like one that does not exist, so ids cannot be probed across workspaces.
  */
 export async function loadScoped(rt: Runtime, id: Id, scope: { workspaceId: string }) {
-  const stored = await rt.store.load(id);
+  const stored = await rt.store.load(id, { workspaceId: scope.workspaceId });
   if (!stored || (stored.workspaceId ?? DEFAULT_WORKSPACE) !== scope.workspaceId) {
     throw new SignError('ENVELOPE_NOT_FOUND', 'Envelope not found');
   }

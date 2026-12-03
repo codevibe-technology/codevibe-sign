@@ -36,7 +36,7 @@ export interface Scope {
  */
 export async function mutate(rt: Runtime, id: Id, apply: Apply, scope?: Scope): Promise<Mutation> {
   for (let attempt = 1; ; attempt++) {
-    const stored = await rt.store.load(id);
+    const stored = await rt.store.load(id, scope);
     const owner = stored?.workspaceId ?? DEFAULT_WORKSPACE;
     if (!stored || (scope && scope.workspaceId !== owner)) {
       throw new SignError('ENVELOPE_NOT_FOUND', 'Envelope not found');
@@ -45,11 +45,13 @@ export async function mutate(rt: Runtime, id: Id, apply: Apply, scope?: Scope): 
     if (result.events.length === 0 && result.effects.length === 0) {
       return { envelope: stored.envelope, changed: false };
     }
-    const nextSeq = (await rt.store.listEvents(id)).length + 1;
+    const nextSeq = (await rt.store.listEvents(id, { workspaceId: owner })).length + 1;
     const committed = await commitTransition(result, nextSeq, rt.hasher);
     const jobs = await effectsToJobs(rt, committed.envelope, committed.effects, owner);
     try {
-      await rt.store.commit(committed.envelope, committed.events, stored.version, jobs);
+      await rt.store.commit(committed.envelope, committed.events, stored.version, jobs, {
+        workspaceId: owner,
+      });
     } catch (err) {
       if (err instanceof VersionConflictError && attempt < MAX_ATTEMPTS) continue;
       throw err;
@@ -68,8 +70,7 @@ export async function create(
 ): Promise<Envelope> {
   const committed = await commitTransition(result, 1, rt.hasher);
   const jobs = await effectsToJobs(rt, committed.envelope, committed.effects, workspaceId);
-  const options = workspaceId === DEFAULT_WORKSPACE ? undefined : { workspaceId };
-  await rt.store.commit(committed.envelope, committed.events, 0, jobs, options);
+  await rt.store.commit(committed.envelope, committed.events, 0, jobs, { workspaceId });
   await announce(rt, workspaceId, committed.envelope.id, committed.events);
   await dispatchJobs(rt, jobs);
   return committed.envelope;

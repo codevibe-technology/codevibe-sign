@@ -89,7 +89,7 @@ export function revisionRoutes(app: Hono<SenderEnv>, rt: Runtime) {
       c.req.param('id'),
       async (current) => {
         const since = rt.clock.now().getTime() - HOUR_MS;
-        const recent = (await rt.store.listEvents(current.id)).filter(
+        const recent = (await rt.store.listEvents(current.id, scopeOf(c))).filter(
           (e) =>
             e.action === 'recipient.link_shared' &&
             e.recipientId === recipientId &&
@@ -223,7 +223,9 @@ export function revisionRoutes(app: Hono<SenderEnv>, rt: Runtime) {
     });
     await rt.files.put(fileKey, upload.bytes, 'application/pdf');
     try {
-      await rt.store.commit(envelope, [], stored.version, []);
+      await rt.store.commit(envelope, [], stored.version, [], {
+        workspaceId: stored.workspaceId ?? DEFAULT_WORKSPACE,
+      });
     } catch (err) {
       await rt.files.delete(fileKey).catch(() => undefined);
       throw err;

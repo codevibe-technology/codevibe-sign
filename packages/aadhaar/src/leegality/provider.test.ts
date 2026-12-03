@@ -737,3 +737,59 @@ describe('reference', () => {
     expect(body.irn).toBe('es_abc123');
   });
 });
+
+describe('fetchStatus', () => {
+  const statusOf = async (row: Record<string, unknown>, extra: Record<string, unknown> = {}) => {
+    const { provider, fetch } = setup(() => statusResponse(row, extra));
+    const status = await provider.fetchStatus!('DOC 123');
+    return { status, fetch };
+  };
+
+  it('reads the status of the request with the auth token', async () => {
+    const { status, fetch } = await statusOf({ signed: false });
+    expect(status).toBe('pending');
+    const [url, init] = fetch.mock.calls[0]!;
+    expect(url).toBe('https://sandbox.leegality.com/api/v3.2/sign/request?documentId=DOC%20123');
+    expect(init?.method).toBe('GET');
+    expect((init?.headers as Record<string, string>)['X-Auth-Token']).toBe(TOKEN);
+  });
+
+  it('answers signed once every invitee signed and the audit trail is ready', async () => {
+    expect((await statusOf({ signed: true }, { auditTrail: 'https://cdn/a' })).status).toBe(
+      'signed',
+    );
+    // Leegality adds the audit trail once every required invitee has signed.
+    expect((await statusOf({ signed: true })).status).toBe('pending');
+  });
+
+  it('answers declined for a rejection and expired for an invitation that lapsed', async () => {
+    expect((await statusOf({ rejected: true })).status).toBe('declined');
+    expect((await statusOf({ expired: true })).status).toBe('expired');
+    expect((await statusOf({ rejected: true, expired: true })).status).toBe('declined');
+  });
+
+  it('answers declined when any of several invitees declined', async () => {
+    const { provider } = setup(() =>
+      json({
+        status: 1,
+        data: {
+          documentId: 'DOC123',
+          requests: [
+            { signUrl: 'https://x/1', signed: true },
+            { signUrl: 'https://x/2', rejected: true },
+          ],
+        },
+      }),
+    );
+    expect(await provider.fetchStatus!('DOC123')).toBe('declined');
+  });
+
+  it('throws PROVIDER_ERROR for a document Leegality does not know', async () => {
+    const { provider } = setup(() =>
+      json({ status: 0, messages: [{ code: 'no.document.found', message: 'No document found' }] }),
+    );
+    const error = await caught(provider.fetchStatus!('DOC123'));
+    expect(error.code).toBe('PROVIDER_ERROR');
+    expect(error.details).toMatchObject({ reason: 'not_found' });
+  });
+});

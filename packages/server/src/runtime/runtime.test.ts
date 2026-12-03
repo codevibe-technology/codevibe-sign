@@ -479,3 +479,58 @@ describe('sealing', () => {
     expect(asked).toEqual(['default:completed']);
   });
 });
+
+describe('certificate brand', () => {
+  const brand = { name: 'Hrvibe' };
+
+  async function completedEnvelope(h: ReturnType<typeof harness>) {
+    const { json: envelope } = await h.call('POST', '/v1/envelopes', {
+      body: envelopeBody({
+        send: true,
+        recipients: [
+          { key: 'asha', name: 'Asha Rao', email: 'asha@example.com', auth: 'email_link' },
+        ],
+        fields: [
+          { recipient: 'asha', type: 'signature', page: 0, x: 72, y: 600, width: 180, height: 48 },
+        ],
+      }),
+    });
+    await h.call('POST', `/v1/sign/${h.tokenFor('asha@example.com')}/submit`, {
+      body: { consent: true, values: [{ fieldId: envelope.fields[0].id, value: PNG }] },
+    });
+    const sealed = await h.call(
+      'GET',
+      `/v1/envelopes/${envelope.id}/documents/${envelope.documents[0].id}?version=sealed`,
+    );
+    const trail = await h.call('GET', `/v1/envelopes/${envelope.id}/audit-trail`);
+    return {
+      sealed: new TextDecoder().decode(await sealed.res.arrayBuffer()),
+      trail: new TextDecoder().decode(await trail.res.arrayBuffer()),
+    };
+  }
+
+  it('draws the workspace brand on the certificate and the audit trail', async () => {
+    const asked: string[] = [];
+    const h = harness({
+      certificateBrand: async (workspaceId) => {
+        asked.push(workspaceId);
+        return brand;
+      },
+    });
+    const { sealed, trail } = await completedEnvelope(h);
+    expect(sealed).toContain('brand=Hrvibe');
+    expect(trail).toContain('brand=Hrvibe');
+    expect(asked.length).toBeGreaterThanOrEqual(2);
+    expect(new Set(asked)).toEqual(new Set(['default']));
+  });
+
+  it('leaves the brand out without the option, or when it answers null', async () => {
+    for (const h of [harness(), harness({ certificateBrand: async () => null })]) {
+      const { sealed, trail } = await completedEnvelope(h);
+      expect(sealed).toContain('certificate=');
+      expect(sealed).not.toContain('brand=');
+      expect(trail).toContain('audit-trail=');
+      expect(trail).not.toContain('brand=');
+    }
+  });
+});

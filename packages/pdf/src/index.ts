@@ -12,6 +12,7 @@ export type {
   CertificateOptions,
   CertificateSender,
 } from './certificate';
+export type { BrandLogo, BrandPath, CertificateBrand } from './brand';
 export { auditTrailPdf } from './audit-trail';
 export type { AuditTrailData, AuditTrailOptions } from './audit-trail';
 export { maskEmail, maskPhone } from './mask';

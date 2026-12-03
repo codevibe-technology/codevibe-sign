@@ -2,7 +2,13 @@ import { PDFDocument } from 'pdf-lib';
 import type { AuditEvent, Envelope, IsoDateTime, Recipient } from '@codevibe_technology/sign-core';
 import { ROLE_LABELS, STATUS_LABELS, actionLabel, actorOf, authLabel } from './certificate-text';
 import { embedFonts, type FontSet } from './fonts';
-import { drawLockup, lockupWidth } from './lockup';
+import {
+  brandSize,
+  drawBrand,
+  prepareBrand,
+  type CertificateBrand,
+  type PreparedBrand,
+} from './brand';
 import { maskEmail, maskPhone } from './mask';
 import { A4, CONTENT_WIDTH, MARGIN, PageFlow, type Part } from './page-flow';
 import { assertTimeZone, formatSigningTime, formatUtc, parseDate } from './time';
@@ -17,6 +23,8 @@ export interface AuditTrailData {
   generatedAt?: IsoDateTime;
   /** Link to the page that shows this signing's record. */
   recordUrl?: string;
+  /** Who provides the audit trail, drawn after "Provided by" in place of the Codevibe Sign lockup. */
+  brand?: CertificateBrand;
 }
 
 export interface AuditTrailOptions {
@@ -30,6 +38,8 @@ export interface AuditTrailOptions {
 }
 
 const LOCKUP_HEIGHT = 11;
+/** The widest a brand logo or name may be at the top right of the first page. */
+const BRAND_MAX_WIDTH = 160;
 
 const contact = (recipient: Recipient) =>
   recipient.email ? maskEmail(recipient.email) : recipient.phone ? maskPhone(recipient.phone) : '';
@@ -79,7 +89,7 @@ export async function auditTrailPdf(
   }
   const doc = await PDFDocument.create();
   const fonts = await embedFonts(doc, options.font);
-  drawAuditTrail(doc, fonts, data, options);
+  drawAuditTrail(doc, fonts, data, options, await prepareBrand(doc, data.brand));
   doc.setTitle(`Audit trail: ${data.envelope.title}`);
   await fonts.finish();
   return doc.save();
@@ -91,6 +101,7 @@ export function drawAuditTrail(
   fonts: FontSet,
   data: AuditTrailData,
   options: Pick<AuditTrailOptions, 'networkAddresses'> = {},
+  brand?: PreparedBrand,
 ): void {
   const { envelope, events, timeZone } = data;
   const names = new Map(envelope.recipients.map((recipient) => [recipient.id, recipient.name]));
@@ -123,7 +134,9 @@ export function drawAuditTrail(
   flow.newPage();
   const first = flow.page;
   const caption = 'Provided by';
-  const lockupX = A4.width - MARGIN - lockupWidth(LOCKUP_HEIGHT);
+  const strong = flow.style('strong');
+  const mark = brandSize(brand, LOCKUP_HEIGHT, BRAND_MAX_WIDTH, strong);
+  const lockupX = A4.width - MARGIN - mark.width;
   const lockupTop = A4.height - MARGIN - 3;
   small.font.draw(first, caption, {
     x: lockupX - small.font.widthOfTextAtSize(caption, small.size) - 6,
@@ -131,7 +144,12 @@ export function drawAuditTrail(
     size: small.size,
     color: small.color,
   });
-  drawLockup(first, { x: lockupX, top: lockupTop, height: LOCKUP_HEIGHT });
+  drawBrand(
+    first,
+    brand,
+    { x: lockupX, top: lockupTop, height: LOCKUP_HEIGHT, maxWidth: BRAND_MAX_WIDTH },
+    strong,
+  );
 
   flow.field('Document', [{ text: envelope.title, style: flow.style('strong') }]);
   flow.field('Envelope ID', [{ text: envelope.id, style: mono }]);

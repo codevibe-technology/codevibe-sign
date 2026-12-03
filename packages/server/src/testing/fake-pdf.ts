@@ -35,9 +35,10 @@ export function fakePdfEngine(overrides: Partial<PdfEngine> = {}): PdfEngine {
       const note = input.note ? `;note=${input.note}` : '';
       const sender = input.sender ? `;sender=${input.sender.name}` : '';
       const record = input.recordUrl ? `;record=${input.recordUrl}` : '';
+      const brand = input.brand ? `;brand=${input.brand.name}` : '';
       return append(
         pdf,
-        `certificate=${input.envelope.id};events=${input.events.length}${sender}${record}${note}\n`,
+        `certificate=${input.envelope.id};events=${input.events.length}${sender}${record}${note}${brand}\n`,
       );
     },
     async seal(pdf, options) {
@@ -48,8 +49,9 @@ export function fakePdfEngine(overrides: Partial<PdfEngine> = {}): PdfEngine {
         ? `;esign=${input.esign.signerName ?? ''};issuer=${input.esign.issuer ?? ''}` +
           `;signedAt=${input.esign.signedAt ?? ''};signed=${input.esign.signedFileSha256 ?? ''}`
         : '';
+      const brand = input.brand ? `;brand=${input.brand.name}` : '';
       return encoder.encode(
-        `%PDF-1.7\ncertificate-and-audit-trail=${input.envelope.id};events=${input.events.length}${esign}\n`,
+        `%PDF-1.7\ncertificate-and-audit-trail=${input.envelope.id};events=${input.events.length}${esign}${brand}\n`,
       );
     },
     async auditTrailPdf(input) {
@@ -58,7 +60,8 @@ export function fakePdfEngine(overrides: Partial<PdfEngine> = {}): PdfEngine {
         : [];
       return encoder.encode(
         `%PDF-1.7\naudit-trail=${input.envelope.id};events=${input.events.length}` +
-          `;zone=${input.timeZone ?? 'UTC'};ips=${ips.join(',')}\n`,
+          `;zone=${input.timeZone ?? 'UTC'};ips=${ips.join(',')}` +
+          `${input.brand ? `;brand=${input.brand.name}` : ''}\n`,
       );
     },
     ...overrides,

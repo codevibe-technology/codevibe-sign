@@ -87,7 +87,7 @@ export async function runNotify(rt: Runtime, payload: NotifyPayload): Promise<vo
   };
 
   if (payload.reason === 'completed_copy') {
-    const events = await rt.store.listEvents(envelope.id);
+    const events = await rt.store.listEvents(envelope.id, { workspaceId });
     const certificates = separateCertificates(events);
     const withTrail = certificatesWithAuditTrail(events);
     // A document signed with Aadhaar eSign has the audit trail in its certificate file.

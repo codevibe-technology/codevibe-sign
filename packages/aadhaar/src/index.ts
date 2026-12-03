@@ -2,6 +2,7 @@ export type {
   EsignEvent,
   EsignProvider,
   EsignRequest,
+  EsignRequestStatus,
   EsignSession,
   EsignStatus,
   PageBox,

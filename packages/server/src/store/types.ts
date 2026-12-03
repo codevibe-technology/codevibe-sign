@@ -21,8 +21,22 @@ export interface StoredEnvelope {
 }
 
 export interface CommitOptions {
-  /** Owner of a new envelope (`expectedVersion` 0). Ignored on later saves. Default `DEFAULT_WORKSPACE`. */
+  /**
+   * Owner of a new envelope (`expectedVersion` 0). Default `DEFAULT_WORKSPACE`. On later saves
+   * the server passes the envelope's own workspace too; the built-in stores ignore it there,
+   * and a store of yours may use it, for example to set a tenant context for the write.
+   */
   workspaceId?: string;
+}
+
+/**
+ * The workspace a read is for, when the server already knows it: a sender's request, or a
+ * read that follows a load. A store may use it, for example to set a tenant context; it never
+ * changes which envelope the read finds. Reads that come before any workspace is known (a
+ * signing link, a job, the public verify routes) are made without it.
+ */
+export interface StoreScope {
+  workspaceId: string;
 }
 
 export interface EnvelopeListQuery {
@@ -128,7 +142,9 @@ export interface Job {
  * `due` returns active envelopes whose `nextTickAt` (from core) has passed.
  */
 export interface ServerStore extends EnvelopeStore {
-  load(id: Id): Promise<StoredEnvelope | null>;
+  load(id: Id, scope?: StoreScope): Promise<StoredEnvelope | null>;
+  /** The envelope's audit events, in order. */
+  listEvents(envelopeId: Id, scope?: StoreScope): Promise<AuditEvent[]>;
   /**
    * Like `save`, and enqueues `jobs` in the same transaction. `expectedVersion` is required:
    * 0 to create, otherwise the version that was loaded. Each event's `seq` must be new for
