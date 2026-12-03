@@ -16,6 +16,10 @@ export interface FakeEsignProvider extends EsignProvider {
   requests: FakeEsignRequest[];
   /** Calls made to `fetchSignedDocument`, signed or not. */
   fetches: number;
+  /** References passed to `fetchStatus`, in order. */
+  statusCalls: string[];
+  /** Makes the next `fetchStatus` fail the way a provider outage does. */
+  failNextStatus(error?: Error): void;
   /** Makes the next `createRequest` fail the way a provider outage does. */
   failNextCreate(error?: Error): void;
   /** The signer finished (or declined, or let it lapse) at the provider. */
@@ -37,11 +41,14 @@ export function fakeEsignProvider(
     sign?: (pdf: Uint8Array) => Promise<Uint8Array> | Uint8Array;
     /** Hands over its own audit trail of a signed request. Defaults to true. */
     auditTrail?: boolean;
+    /** Answers `fetchStatus`. Defaults to true. */
+    status?: boolean;
   } = {},
 ): FakeEsignProvider {
   const secret = options.secret ?? 'salt';
   const requests: FakeEsignRequest[] = [];
   let failure: Error | null = null;
+  let statusFailure: Error | null = null;
   const find = (ref: string) => requests.find((r) => r.ref === ref);
   const invalid = (message: string) => new SignError('WEBHOOK_INVALID', message);
 
@@ -49,6 +56,15 @@ export function fakeEsignProvider(
     name: options.name ?? 'leegality',
     requests,
     fetches: 0,
+    statusCalls: [],
+    failNextStatus(error) {
+      statusFailure =
+        error ??
+        new SignError('PROVIDER_ERROR', 'Could not reach the provider', {
+          reason: 'network',
+          retryable: true,
+        });
+    },
     failNextCreate(error) {
       failure =
         error ??
@@ -109,6 +125,23 @@ export function fakeEsignProvider(
       const bytes = request.request.documentBytes;
       return options.sign ? options.sign(bytes) : bytes;
     },
+    ...(options.status === false
+      ? {}
+      : {
+          async fetchStatus(providerRef: string) {
+            provider.statusCalls.push(providerRef);
+            if (statusFailure) {
+              const error = statusFailure;
+              statusFailure = null;
+              throw error;
+            }
+            const request = find(providerRef);
+            if (!request) {
+              throw new SignError('PROVIDER_ERROR', 'Unknown document', { reason: 'not_found' });
+            }
+            return request.status;
+          },
+        }),
     ...(options.auditTrail === false
       ? {}
       : {

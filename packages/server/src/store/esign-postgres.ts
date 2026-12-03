@@ -160,5 +160,20 @@ export function postgresEsignSessions(sql: Sql): EsignSessionStore {
         order by updated_at limit ${limit}`;
       return rows.map(toSession);
     },
+    async claimPoll(now, checkedBefore, limit) {
+      if (limit < 1) return [];
+      // `skip locked` lets two pollers share the open sessions out instead of both taking one.
+      const rows = await sql<Row[]>`update sign_esign_sessions set checked_at = ${now}
+        where id in (
+          select id from sign_esign_sessions
+          where status in ('pending', 'superseded') and provider_ref is not null
+            and coalesce(checked_at, created_at) <= ${checkedBefore}
+          order by coalesce(checked_at, created_at)
+          limit ${limit}
+          for update skip locked
+        )
+        returning *`;
+      return rows.map(toSession);
+    },
   };
 }

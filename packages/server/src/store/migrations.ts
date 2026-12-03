@@ -144,4 +144,13 @@ create index sign_esign_sessions_due_idx
   on sign_esign_sessions (expires_at) where status in ('starting', 'pending', 'superseded');
 `,
   },
+  {
+    name: '0007_esign_poll',
+    sql: `
+alter table sign_esign_sessions add column checked_at timestamptz;
+create index sign_esign_sessions_poll_idx
+  on sign_esign_sessions ((coalesce(checked_at, created_at)))
+  where status in ('pending', 'superseded');
+`,
+  },
 ];

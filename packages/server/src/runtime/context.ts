@@ -125,6 +125,25 @@ function normalizeBasePath(value: string | undefined): string {
   return path;
 }
 
+/** The shortest `esign.pollIntervalMs`: a provider is asked about a request at most this often. */
+export const MIN_POLL_INTERVAL_MS = 30_000;
+
+function checkedEsign(esign: EsignOptions): EsignOptions {
+  const { pollIntervalMs, pollBatch } = esign;
+  if (
+    pollIntervalMs !== undefined &&
+    !(Number.isInteger(pollIntervalMs) && pollIntervalMs >= MIN_POLL_INTERVAL_MS)
+  ) {
+    throw new Error(
+      `esign.pollIntervalMs must be a whole number of milliseconds, at least ${MIN_POLL_INTERVAL_MS}`,
+    );
+  }
+  if (pollBatch !== undefined && !(Number.isInteger(pollBatch) && pollBatch >= 1)) {
+    throw new Error('esign.pollBatch must be a whole number, at least 1');
+  }
+  return esign;
+}
+
 function proxyHops(value: number | undefined): number {
   const hops = value ?? 1;
   if (!Number.isInteger(hops) || hops < 1 || hops > 20) {
@@ -189,7 +208,7 @@ export function createRuntime(options: SignServerOptions, pdf: PdfEngine): Runti
     ...(options.webhookTargets ? { webhookTargets: options.webhookTargets } : {}),
     ...(options.onWebhookDelivery ? { onWebhookDelivery: options.onWebhookDelivery } : {}),
     ...(options.onEnvelopeChange ? { onEnvelopeChange: options.onEnvelopeChange } : {}),
-    ...(options.esign ? { esign: options.esign } : {}),
+    ...(options.esign ? { esign: checkedEsign(options.esign) } : {}),
     publicUrl,
     basePath,
     sealer: {

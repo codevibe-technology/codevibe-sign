@@ -767,10 +767,65 @@ export async function checkPending(
   return 'signed';
 }
 
-/** Expires sessions past their time, after one last look, and retries unheard outcomes. */
+/**
+ * Asks the provider where one open request stands and acts on the answer exactly as on a
+ * verified webhook, so the two can race and still act once. A provider without
+ * `fetchStatus` is only checked for the signed file.
+ */
+async function pollSession(rt: Runtime, session: EsignSession): Promise<void> {
+  if (!session.providerRef) return;
+  const provider = await providerOf(rt, session);
+  if (!provider.fetchStatus) {
+    await checkPending(rt, session, { force: true });
+    return;
+  }
+  const status = await provider.fetchStatus(session.providerRef);
+  if (status === 'pending') return;
+  await applyEsignEvent(rt, session, { providerRef: session.providerRef, status });
+}
+
+/** Polls the open requests that have waited `pollIntervalMs` since they were last asked about. */
+async function pollEsign(rt: Runtime): Promise<void> {
+  const store = rt.store.esign;
+  const interval = rt.esign?.pollIntervalMs;
+  if (!store?.claimPoll || !interval) return;
+  const now = rt.clock.now();
+  const sessions = await store.claimPoll(
+    now,
+    new Date(now.getTime() - interval),
+    rt.esign?.pollBatch ?? DEFAULT_POLL_BATCH,
+  );
+  for (const session of sessions) {
+    try {
+      await pollSession(rt, session);
+    } catch (err) {
+      rt.logger.warn('esign status check failed', {
+        envelope: session.envelopeId,
+        session: session.id,
+        error: err instanceof SignError ? err.code : err instanceof Error ? err.message : 'Error',
+      });
+    }
+  }
+}
+
+const DEFAULT_POLL_BATCH = 20;
+
+/**
+ * Expires sessions past their time, after one last look, retries unheard outcomes and, with
+ * `pollIntervalMs`, asks the provider about open requests.
+ */
 export async function tickEsign(rt: Runtime, limit = 50): Promise<void> {
   const store = rt.store.esign;
   if (!store || !rt.esign) return;
+  await tickDue(rt, store, limit);
+  await pollEsign(rt);
+}
+
+async function tickDue(
+  rt: Runtime,
+  store: NonNullable<Runtime['store']['esign']>,
+  limit: number,
+): Promise<void> {
   for (const session of await store.due(rt.clock.now(), limit)) {
     try {
       if (session.unsettled && !HELD_STATUSES.includes(session.status)) {

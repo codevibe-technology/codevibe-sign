@@ -497,6 +497,84 @@ function contract(name: string, make: () => Promise<ServerStore>) {
       expect(await sessions.transition(third, ['starting'], 'failed', later)).toBe(true);
       expect(await sessions.transition(second, ['superseded'], 'pending', later)).toBe(true);
     });
+
+    it('hands out open sessions to poll, each once per interval', async () => {
+      const sessions = store.esign!;
+      if (!sessions.claimPoll) throw new Error('claimPoll is missing');
+      const envelope = draft();
+      await store.commit(envelope, [event(envelope, 1)], 0, []);
+      const base = {
+        workspaceId: 'ws',
+        envelopeId: envelope.id,
+        documentId: envelope.documents[0]!.id,
+        provider: 'poll-test',
+        signUrl: null,
+        values: [],
+        createdAt: T0,
+        updatedAt: T0,
+        expiresAt: new Date(T0.getTime() + 86_400_000),
+      };
+      const make = async (id: string, status: EsignSession['status'], ref: string | null) => {
+        const recipientId = `${envelope.id}-${id}`;
+        expect(
+          await sessions.insert({
+            ...base,
+            id: `${envelope.id}-${id}`,
+            recipientId,
+            providerRef: null,
+            status: 'starting',
+          }),
+        ).toBe(true);
+        if (ref) {
+          await sessions.activate(`${envelope.id}-${id}`, {
+            providerRef: `${envelope.id}-${ref}`,
+            signUrl: 'https://esign.example.com/sign/x',
+            expiresAt: base.expiresAt,
+            at: T0,
+          });
+        }
+        if (status !== 'starting' && status !== 'pending') {
+          await sessions.transition(`${envelope.id}-${id}`, ['pending'], status, T0);
+        }
+        return `${envelope.id}-${id}`;
+      };
+      const pending = await make('a', 'pending', 'ref-a');
+      const superseded = await make('b', 'superseded', 'ref-b');
+      await make('c', 'starting', null);
+      await make('d', 'signed', 'ref-d');
+      const mine = (list: EsignSession[]) =>
+        list.map((s) => s.id).filter((id) => id.startsWith(envelope.id));
+
+      const minute = 60_000;
+      const at = (ms: number) => new Date(T0.getTime() + ms);
+      // Nothing is due before an interval has passed since the session began.
+      expect(mine(await sessions.claimPoll(at(30_000), at(-minute), 100))).toEqual([]);
+      const first = await sessions.claimPoll(at(minute), at(0), 100);
+      expect(mine(first).sort()).toEqual([pending, superseded].sort());
+      expect(first.find((s) => s.id === pending)).toMatchObject({
+        status: 'pending',
+        providerRef: `${envelope.id}-ref-a`,
+      });
+      // Claimed at one minute: not again in the same interval, again after it.
+      expect(mine(await sessions.claimPoll(at(minute), at(0), 100))).toEqual([]);
+      expect(mine(await sessions.claimPoll(at(90_000), at(30_000), 100))).toEqual([]);
+      expect(mine(await sessions.claimPoll(at(2 * minute), at(minute), 100)).sort()).toEqual(
+        [pending, superseded].sort(),
+      );
+      // Two pollers at once share the sessions out; neither gets one twice.
+      const both = await Promise.all([
+        sessions.claimPoll(at(3 * minute), at(2 * minute), 100),
+        sessions.claimPoll(at(3 * minute), at(2 * minute), 100),
+      ]);
+      expect([...mine(both[0]), ...mine(both[1])].sort()).toEqual([pending, superseded].sort());
+      expect(await sessions.transition(pending, ['pending'], 'declined', at(3 * minute))).toBe(
+        true,
+      );
+      expect(mine(await sessions.claimPoll(at(5 * minute), at(4 * minute), 100))).toEqual([
+        superseded,
+      ]);
+      expect(await sessions.claimPoll(at(9 * minute), at(8 * minute), 0)).toEqual([]);
+    });
   });
 }
 
@@ -520,6 +598,7 @@ describe.skipIf(!url)('postgresStore', () => {
       '0004_templates_and_sealed_lookup',
       '0005_esign_sessions',
       '0006_esign_superseded',
+      '0007_esign_poll',
     ]);
     expect(await migrate(sql)).toEqual([]);
   });

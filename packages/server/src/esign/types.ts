@@ -116,6 +116,13 @@ export interface EsignSessionStore {
    * `onEnd` has not heard about, oldest first.
    */
   due(now: Date, limit: number): Promise<EsignSession[]>;
+  /**
+   * Up to `limit` `pending` and `superseded` sessions with a provider reference that were
+   * last polled (or, never polled, created) at or before `checkedBefore`, longest waiting
+   * first, marked as polled at `now` in the same step so another process does not take them
+   * too. Optional for custom stores; `pollIntervalMs` needs it.
+   */
+  claimPoll?(now: Date, checkedBefore: Date, limit: number): Promise<EsignSession[]>;
 }
 
 /** Why a workspace cannot use Aadhaar eSign right now. */
@@ -178,6 +185,16 @@ export interface EsignOptions {
    * Set it at least as long as the provider keeps its signing page open. Default 24 hours.
    */
   sessionTtlMs?: number;
+  /**
+   * Ask the provider where each open request stands this often, from `tick()`, so a server
+   * the provider's webhooks cannot reach learns of a signature, a decline or a failure
+   * within minutes instead of when the session runs out. Uses the provider's `fetchStatus`,
+   * or only looks for the signed file when it has none, and the store's `claimPoll`. At least
+   * 30 000. Off by default.
+   */
+  pollIntervalMs?: number;
+  /** Most requests one `tick()` asks the provider about. Default 20. */
+  pollBatch?: number;
   /**
    * Accept a provider file whose signature this server cannot read, and seal over it with
    * that noted. By default such a file fails the eSign. The file must always end with the
