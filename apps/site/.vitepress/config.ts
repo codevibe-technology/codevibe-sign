@@ -67,7 +67,7 @@ const preloadedFonts = ['space-grotesk-latin', 'jetbrains-mono-latin'];
 const USE_THE_APP = '^/(app/|guides/(verify-pdf|fix-after-sending|field-tags)$)';
 const BILLING = '^/(billing/|guides/(pricing|credits-and-billing)$)';
 const DEVELOPERS =
-  '^/(http-api|api|concepts/|guides/(first-envelope|templates|webhooks|react-signing-view|aadhaar-leegality)$|getting-started$)';
+  '^/(http-api|api|concepts/|guides/(first-envelope|templates|webhooks|react-signing-view|aadhaar-leegality|codevibe-seal)$|getting-started$)';
 const SELF_HOST = '^/(self-host/|getting-started/)';
 const TRUST =
   '^/(security|legal|changelog|contributing|guides/(seal-in-pdf-readers|section-63-certificate))$';
@@ -126,6 +126,7 @@ const docsSidebar: DefaultTheme.SidebarItem[] = [
       { text: 'Webhooks', link: '/guides/webhooks' },
       { text: 'Add the React signing view', link: '/guides/react-signing-view' },
       { text: 'Aadhaar eSign with Leegality', link: '/guides/aadhaar-leegality' },
+      { text: 'Seal with the Codevibe seal service', link: '/guides/codevibe-seal' },
       {
         text: 'Concepts',
         collapsed: true,

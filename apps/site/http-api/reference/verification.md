@@ -383,6 +383,36 @@ The last hash of the chain, as printed on the certificate page.
 </details>
 
 </div>
+<div class="api-field">
+<p class="api-field__head"><code class="api-field__name">serviceSeal</code> <span class="api-field__type">object</span></p>
+
+Only on a server that runs a seal service, and only when the file's seal, or the SHA-256 asked about, is in its seal log: the seal was made for another server, which keeps the document and its audit trail. Absent otherwise.
+
+<details class="api-field__children">
+<summary>Attributes of <code>serviceSeal</code></summary>
+
+<div class="api-fields">
+
+<div class="api-field">
+<p class="api-field__head"><code class="api-field__name">sealId</code> <span class="api-field__type">string</span></p>
+
+</div>
+<div class="api-field">
+<p class="api-field__head"><code class="api-field__name">sealedFor</code> <span class="api-field__type">string</span></p>
+
+The organisation the file was sealed for.
+
+</div>
+<div class="api-field">
+<p class="api-field__head"><code class="api-field__name">sealedAt</code> <span class="api-field__type">string (date-time)</span></p>
+
+</div>
+
+</div>
+
+</details>
+
+</div>
 
 </div>
 

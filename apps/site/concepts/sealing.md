@@ -52,6 +52,10 @@ hundred bytes to whatever holds the key (a hardware token, a key service, anothe
 gets the signature back; the document stays where it is. See
 [A seal key held somewhere else](/api/server#a-seal-key-held-somewhere-else).
 
+You can also seal without a certificate of your own: the Codevibe seal service seals for
+verified organisations, and the public verify page then reads "Sealed by Codevibe for" your
+organisation. See [Seal with the Codevibe seal service](/guides/codevibe-seal).
+
 ## Verifying a file
 
 Anyone with the sealed PDF can check it without contacting your server:
