@@ -89,6 +89,50 @@ describe('PublicVerifyPanel', () => {
     expect(screen.queryByText('Chain intact')).toBeNull();
   });
 
+  it('says who a file was sealed for when it was sealed through the seal service', async () => {
+    await drop({
+      ok: true,
+      data: {
+        ...valid,
+        evidence: null,
+        serviceSeal: {
+          sealedFor: 'Acme Traders',
+          sealedAt: '2026-12-05T10:00:00.000Z',
+          line: 'Sealed by Codevibe for Acme Traders on 5 Dec 2026',
+        },
+      },
+    });
+    expect(await screen.findByText('Seal is valid')).toBeInTheDocument();
+    expect(screen.queryByText('Seal is valid, no record here')).toBeNull();
+    expect(screen.getByTestId('verify-summary')).toHaveTextContent(
+      'Sealed by Codevibe for Acme Traders on 5 Dec 2026.',
+    );
+    expect(screen.getByText('Sealed for')).toBeInTheDocument();
+  });
+
+  it('does not name who a file was sealed for when the file does not check out', async () => {
+    await drop({
+      ok: true,
+      data: {
+        ...valid,
+        valid: false,
+        reason: 'modified',
+        summary: 'This file was changed after it was sealed.',
+        evidence: null,
+        serviceSeal: {
+          sealedFor: 'Acme Traders',
+          sealedAt: '2026-12-05T10:00:00.000Z',
+          line: 'Sealed by Codevibe for Acme Traders on 5 Dec 2026',
+        },
+      },
+    });
+    expect(
+      await screen.findByText('This file was changed after it was sealed.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Sealed by Codevibe for/)).toBeNull();
+    expect(screen.queryByText('Sealed for')).toBeNull();
+  });
+
   it('explains why a changed file fails', async () => {
     await drop({
       ok: true,

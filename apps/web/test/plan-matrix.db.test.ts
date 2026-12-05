@@ -1056,6 +1056,9 @@ const ACTIONS: Record<string, { entry: string; enforcedBy: string } | { free: st
   confirmPaymentAction: { free: 'a purchase; open to every plan' },
   listInvoicesAction: { free: 'reads' },
   creditHistoryAction: { free: 'reads' },
+  // seal service
+  submitSealVerificationAction: { free: 'asks for review; open to every plan' },
+  createSealCreditsOrderAction: { free: 'a purchase; open to every plan' },
   startSubscriptionAction: { free: 'a purchase; how a workspace moves to Cloud' },
   addSeatsAction: { free: 'a purchase; raises the member limit once paid' },
   scheduleCancelAction: { free: 'ends a paid plan; adds nothing' },
@@ -1247,10 +1250,15 @@ describe('no entry point is left out of the matrix', () => {
     const billing = read(join(dir, 'billing.ts'));
     expect(billing).toContain("if (!isHosted()) throw new AppError('NOT_FOUND', 'Not found');");
     expect(billing.match(/accountAction\(/g)).toHaveLength(1);
+    const sealActions = read(join(dir, 'seal.ts'));
+    expect(sealActions.match(/accountAction\(/g)).toHaveLength(1);
+    expect(sealActions).toContain(
+      "if (!sealServiceEnabled()) throw new AppError('NOT_FOUND', 'Not found');",
+    );
     for (const file of ['subscriptions.ts', 'install-help.ts']) {
       expect(read(join(dir, file)), file).toContain('isHosted()');
     }
-    for (const page of ['billing', 'plan', 'aadhaar-esign']) {
+    for (const page of ['billing', 'plan', 'aadhaar-esign', 'seal']) {
       const source = read(join(SRC, `app/dashboard/[slug]/settings/${page}/page.tsx`));
       expect(source, page).toMatch(/isAccountOwner|ownerUserId/);
     }

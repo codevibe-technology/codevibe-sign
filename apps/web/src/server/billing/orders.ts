@@ -53,6 +53,7 @@ export interface InvoiceRendering {
 
 export const ORDER_KINDS = [
   'esign_credits',
+  'seal_credits',
   'cloud_subscription',
   'extra_seats',
   'install_help',

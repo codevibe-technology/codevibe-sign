@@ -765,6 +765,39 @@ runs unless Razorpay keys and the seller's details are set; pages then show "com
   workspace; invoices of another workspace answer 404. Order creation, confirmation and the
   webhook are rate limited per process.
 
+## The seal service
+
+On the hosted cloud with `SEAL_SERVICE=true`, the app seals for other servers with its own seal
+key. Elsewhere every route below answers 404.
+
+- **Routes** (`app/api/v1/seal/`). `POST /api/v1/seal/sign` and `GET /api/v1/seal/certificates`
+  are Next route handlers next to the mounted sign server; they are more specific than its
+  catch-all, so they win. They hand the request to `createSealService` (`server/seal/service.ts`),
+  which knows nothing about HTTP frameworks or SQL and holds the whole decision: address limit,
+  key (hash lookup, then a constant-time comparison), key limit, `seal` scope, strict body,
+  replay, entitlement, signing, and one transaction that logs the seal and takes a credit.
+- **Records** (`SealStore`). `postgresSealStore` for the app, `memorySealStore` for unit tests.
+  Migration `0025_seal_service` adds `scopes` to API keys (old keys get `envelopes`),
+  `app_seal_accounts` (verification, `internal`), `app_seal_credits`, `app_seal_credit_ledger`
+  and `app_seal_log` (unique per account and request id).
+- **Key** (`server/seal/key.ts`). The same `SEAL_P12_PATH` and `SEAL_PASSPHRASE` the sign server
+  seals with, opened once per process through `p12Signer().signDigest`. Nothing returns or
+  logs the key.
+- **Entitlement.** Internal accounts always seal and are never charged. Others need an approved
+  verification, then a plan in `SEAL_INCLUDED_PLANS` or a seal credit. A request already
+  answered is answered the same way again whatever changed since.
+- **Credits** are sold through the order engine as kind `seal_credits` (`server/seal/orders.ts`)
+  at `SEAL_PRICE_INR`. `SEAL_PRICE_PLACEHOLDER_INR` stands in only on an install that is not
+  live, so the flow can be tried with test payments.
+- **Verify.** The sign server gets `sealLog`; `PublicVerification.serviceSeal` then names who a
+  file was sealed for, and the verify page prints "Sealed by Codevibe for ... on ...". The log is
+  keyed by the digest the signature was made over, which `sign-pdf` reports as `signedDigest`.
+- **Operator.** `scripts/seal-admin.ts` (bundled as `ops/seal-admin.mjs`) and, with
+  `SEAL_ADMIN_TOKEN`, `/api/admin/seal/accounts` and `/api/admin/seal/usage`
+  (`server/seal/admin-http.ts`). Every decision is written to `app_audit_log`.
+- **Scopes.** A key with only `seal` is refused by the envelope API (`sign/principal.ts`); a key
+  without `seal` is refused by the seal service.
+
 ## Extension points for the next lanes
 
 | Lane                    | Starts from                                                                                           |

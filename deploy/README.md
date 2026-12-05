@@ -660,6 +660,57 @@ clear yes, including when Cloudflare cannot be reached. The person then sees wha
 try again. If sign-in breaks after setting the keys, check that the host name in the widget
 matches `SIGN_HOST`, or clear both keys and run `./restart.sh` to turn the check off.
 
+## 13. The seal service
+
+The cloud install can seal for other servers with its own seal key: self-hosted servers and
+other Codevibe products send a digest to `POST /api/v1/seal/sign` and get a signature back. It
+is off until you turn it on, and it exists only with `PLAN_MODE=hosted`.
+
+1. In `.env` set `SEAL_SERVICE=true` and the price of one seal, `SEAL_PRICE_INR` (rupees
+   before GST). While the price is unset on a live install (`BILLING_LIVE=true`) seal credits
+   are not sold and the settings page says the price is coming soon. `SEAL_CREDIT_PACKS` sets
+   the pack sizes; `SEAL_INCLUDED_PLANS` names plans that seal without credits (none by
+   default). Run `./restart.sh`.
+2. Payments use the Razorpay keys and invoice settings of section 12; there is nothing else
+   to set up.
+3. Accounts ask for verification in **Settings, Seal service**. Review them from the server:
+
+   ```sh
+   docker compose exec web node ops/seal-admin.mjs list pending
+   docker compose exec web node ops/seal-admin.mjs approve <account>
+   docker compose exec web node ops/seal-admin.mjs reject <account> <note the owner reads>
+   docker compose exec web node ops/seal-admin.mjs suspend <account> <note>
+   docker compose exec web node ops/seal-admin.mjs reinstate <account>
+   docker compose exec web node ops/seal-admin.mjs grant <account> <credits> [note]
+   docker compose exec web node ops/seal-admin.mjs usage <account> [days]
+   ```
+
+   `<account>` is an account id, a workspace address or the owner's email address. Set
+   `SEAL_DECIDED_BY` to your name so the audit log says who decided.
+
+4. An account of your own products is marked internal: verified, unlimited and never billed.
+
+   ```sh
+   docker compose exec web node ops/seal-admin.mjs internal <account> on <name sealed for>
+   ```
+
+   Then create an API key with the **Codevibe seal** scope in that account's workspace and
+   give it to the product.
+
+5. Optional: `SEAL_ADMIN_TOKEN` (at least 40 characters) turns on the same actions over HTTP
+   for a private dashboard: `GET /api/admin/seal/accounts?status=pending`,
+   `POST /api/admin/seal/accounts` with `{ "action": "approve", "target": "<account>",
+"decidedBy": "<you>" }` and `GET /api/admin/seal/usage?target=<account>`, each with
+   `Authorization: Bearer <token>`. Without the variable these routes answer 404.
+
+When you replace the seal certificate, list the old one in the file named by
+`SEAL_PREVIOUS_CERTIFICATES_PATH` (`[{ "pem": "...", "until": "<ISO time>" }]`) so files sealed
+before still verify here and on servers that seal through the service. Those servers pick up
+the new certificate when they restart.
+
+The seal log (`app_seal_log`) holds one line per seal: digest, account, key, who it was sealed
+for and when. It never holds a document. Requests are limited per key and per address.
+
 ## Troubleshooting
 
 | What you see                                     | What to check                                                                                                |

@@ -46,6 +46,24 @@ const schema = z.object({
     .enum(['true', 'false', '1', '0'], { error: 'SEAL_TSA_REQUIRED must be true or false' })
     .optional()
     .transform((value) => (value === undefined ? undefined : value === 'true' || value === '1')),
+  /**
+   * Runs the Codevibe seal service (`/api/v1/seal/*`) on a hosted install. Off by default:
+   * the routes then answer 404, as they always do on a self-hosted install.
+   */
+  SEAL_SERVICE: flag,
+  /**
+   * A JSON file listing the certificates the seal service sealed with before the current one:
+   * `[{ "pem": "-----BEGIN CERTIFICATE-----...", "until": "2027-01-01T00:00:00Z" }]`.
+   */
+  SEAL_PREVIOUS_CERTIFICATES_PATH: z.string().optional(),
+  /**
+   * Turns on the operator's seal admin API (`/api/admin/seal/*`) and is its bearer token.
+   * Unset: those routes answer 404.
+   */
+  SEAL_ADMIN_TOKEN: z
+    .string()
+    .min(40, 'SEAL_ADMIN_TOKEN must be at least 40 characters, for example openssl rand -hex 32')
+    .optional(),
   SIGN_SESSION_SECRET: z.string().min(32).optional(),
   SIGN_TIME_ZONE: z
     .string()

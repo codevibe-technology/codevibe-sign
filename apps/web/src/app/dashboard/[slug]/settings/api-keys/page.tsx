@@ -4,6 +4,7 @@ import { listApiKeys } from '@/server/api-keys';
 import { requireWorkspace } from '@/server/auth/guards';
 import { db } from '@/server/db';
 import { env } from '@/server/env';
+import { sealServiceEnabled } from '@/server/seal/runtime';
 
 export const metadata: Metadata = { title: 'API keys' };
 
@@ -15,6 +16,7 @@ export default async function ApiKeySettings({ params }: { params: Promise<{ slu
     <ApiKeysPanel
       workspaceId={workspace.id}
       apiUrl={`${env().APP_URL}/api/v1`}
+      sealScope={sealServiceEnabled()}
       keys={keys.map((k) => ({
         id: k.id,
         name: k.name,
@@ -22,6 +24,7 @@ export default async function ApiKeySettings({ params }: { params: Promise<{ slu
         createdAt: k.createdAt.toISOString(),
         createdByName: k.createdByName,
         lastUsedAt: k.lastUsedAt?.toISOString() ?? null,
+        scopes: k.scopes,
       }))}
     />
   );

@@ -93,6 +93,7 @@ describe('POST /api/verify', () => {
         signedAt: '2026-11-20T10:05:01.000Z',
         sha256: 'abc',
         seal: 'operator',
+        serviceSeal: null,
         earlier: [],
         fileName: 'offer.pdf',
         evidence: {
