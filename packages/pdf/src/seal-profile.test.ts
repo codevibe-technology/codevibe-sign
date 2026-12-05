@@ -290,6 +290,20 @@ describe('seal providers', () => {
     expect(sent[0]).toHaveLength(32);
     const result = await verify(sealed, { trust: { certificates: [identity.certificatePem] } });
     expect(result.valid).toBe(true);
+    // The verifier names the seal by the digest the signer was sent: what a signing service
+    // that logs its seals can look the file up by.
+    expect(result.signedDigest).toBe(Buffer.from(sent[0]!).toString('hex'));
+    expect((await verifySeal(sealed)).signedDigest).toBe(result.signedDigest);
+  });
+
+  it('reports no signed digest for a signature that does not check out', async () => {
+    const sealed = await seal(pdf, { p12: identity.p12, passphrase: identity.passphrase });
+    const broken = Uint8Array.from(sealed);
+    const at = Buffer.from(broken).indexOf('%PDF-') + 20;
+    broken[at] = broken[at]! ^ 0xff;
+    const result = await verifySeal(broken);
+    expect(result.valid).toBe(false);
+    expect(result.signedDigest).toBeUndefined();
   });
 
   it('refuses a digest that is not 32 bytes', async () => {
