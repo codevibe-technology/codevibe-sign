@@ -1,4 +1,4 @@
-import type { Effect, Envelope } from '@codevibe_technology/sign-core';
+import { SignError, type Effect, type Envelope } from '@codevibe_technology/sign-core';
 import type { Job } from '../store/types';
 import type { Runtime } from './context';
 import { runNotify, type NotifyPayload } from './notify';
@@ -95,8 +95,28 @@ export async function runJobs(rt: Runtime, jobs: Job[]): Promise<number> {
   return failed;
 }
 
-function retryTime(rt: Runtime, job: Job): Date | null {
-  const delay = RETRY_DELAYS_MS[job.attempts];
+/** A seal waiting for its signer is tried again at least this often, for as long as it takes. */
+export const SIGNER_RETRY_MS = 60 * 60_000;
+
+/**
+ * The seal failed because the signer that holds the key could not be used: a remote signing
+ * service that is unreachable, a token that is unplugged. Nothing is wrong with the document,
+ * so the job must not be given up on: the envelope would stay completed and never be sealed.
+ */
+export function signerUnavailable(err: unknown): boolean {
+  return (
+    err instanceof SignError &&
+    err.code === 'SEAL_FAILED' &&
+    err.details?.reason === 'signer_unavailable'
+  );
+}
+
+function retryTime(rt: Runtime, job: Job, err?: unknown): Date | null {
+  const listed = RETRY_DELAYS_MS[job.attempts];
+  const delay =
+    job.kind === 'seal' && signerUnavailable(err)
+      ? Math.min(listed ?? SIGNER_RETRY_MS, SIGNER_RETRY_MS)
+      : listed;
   return delay === undefined ? null : new Date(rt.clock.now().getTime() + delay);
 }
 
@@ -106,7 +126,7 @@ async function runJob(rt: Runtime, job: Job): Promise<boolean> {
     await rt.store.completeJob(job.id);
     return true;
   } catch (err) {
-    const retryAt = retryTime(rt, job);
+    const retryAt = retryTime(rt, job, err);
     await rt.store.failJob(job.id, describe(err), retryAt);
     const meta = { job: job.id, kind: job.kind, attempt: job.attempts + 1, error: describe(err) };
     if (retryAt) rt.logger.warn('job failed, will retry', meta);

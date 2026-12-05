@@ -8,7 +8,13 @@ import type {
   Envelope,
   RandomSource,
 } from '@codevibe_technology/sign-core';
-import type { CertificateBrand, CertificateDetails, PdfEngine, SealTrust } from './engine';
+import type {
+  CertificateBrand,
+  CertificateDetails,
+  PdfEngine,
+  SealProvider,
+  SealTrust,
+} from './engine';
 import type { Logger } from './errors';
 import type { EsignOptions } from './esign/types';
 import type { RateLimiter } from './http/rate-limit';
@@ -36,10 +42,8 @@ export type ApiKey =
       workspaceId?: string;
     };
 
-export interface SealerOptions {
-  /** PKCS#12 file with the operator certificate and private key, and any issuing CA. */
-  p12: Uint8Array;
-  passphrase: string;
+/** What every sealer takes, wherever its key is. */
+export interface SealerDetails {
   reason?: string;
   location?: string;
   /**
@@ -63,6 +67,45 @@ export interface SealerOptions {
    */
   trust?: SealTrust;
 }
+
+/** The seal key in a PKCS#12 file this server opens itself. */
+export interface KeyFileSealer extends SealerDetails {
+  /** PKCS#12 file with the operator certificate and private key, and any issuing CA. */
+  p12: Uint8Array;
+  passphrase: string;
+  signer?: undefined;
+  certificates?: undefined;
+}
+
+/**
+ * The seal key somewhere this server cannot read it: a hardware token, a key service, or
+ * another server that signs for this one. The server builds the signature itself and asks
+ * `signer` only for the RSA signature over a few hundred bytes of signed attributes, so the
+ * document never leaves this server and the key never comes to it.
+ */
+export interface ExternalSealer extends SealerDetails {
+  /**
+   * Makes the signature: `sign(data)` answers the RSASSA-PKCS1-v1_5 signature with SHA-256
+   * over `data`, made with the key of the first certificate in `certificates`. This is the
+   * `SealProvider` of `@codevibe_technology/sign-pdf`; its `certificateChain()` is not
+   * called, `certificates` is used instead.
+   *
+   * When it throws, the seal job fails and is retried; no file is stored. A failure that is
+   * not a `SignError` counts as "the signer could not be reached": such a job is never
+   * dropped, it is tried again at least once an hour until the signer answers.
+   */
+  signer: SealProvider;
+  /**
+   * The seal certificate first, then the certificates that issued it, as PEM or DER. Checked
+   * at start-up like a key file's; sealed files are verified against the first one.
+   */
+  certificates: (string | Uint8Array)[];
+  p12?: undefined;
+  passphrase?: undefined;
+}
+
+/** How the server seals: with a key file (`p12`, `passphrase`) or an external `signer`. */
+export type SealerOptions = KeyFileSealer | ExternalSealer;
 
 export interface Limits {
   /** Largest accepted PDF, in bytes. Default 20 MB. */

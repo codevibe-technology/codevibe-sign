@@ -10,9 +10,9 @@ import {
   type OtpSender,
   type RandomSource,
 } from '@codevibe_technology/sign-core';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, X509Certificate } from 'node:crypto';
 import { nodeHasher } from '../crypto';
-import type { PdfEngine, SealTrust } from '../engine';
+import type { PdfEngine, SealKey, SealTrust } from '../engine';
 import { consoleLogger, type Logger } from '../errors';
 import type { EsignOptions } from '../esign/types';
 import { normalizeApiKeys, type StoredApiKey } from '../http/auth';
@@ -69,8 +69,13 @@ export interface Runtime {
   publicUrl: string;
   /** Prefix of every route and cookie path, without a trailing slash; empty by default. */
   basePath: string;
-  sealer: Required<Omit<SealerOptions, 'trust' | 'tsaUrl' | 'tsaRequired'>> &
-    Pick<SealerOptions, 'tsaUrl' | 'tsaRequired'>;
+  sealer: SealKey & {
+    reason: string;
+    location: string;
+    allowWeakKey: boolean;
+    tsaUrl?: string;
+    tsaRequired?: boolean;
+  };
   /** What a sealed file must be signed by to verify; empty when the engine cannot tell. */
   sealTrust: SealTrust | null;
   signingUrl: (token: string) => string;
@@ -102,17 +107,67 @@ const DEFAULT_LIMITS: Required<Limits> = {
   maxConcurrentVerifications: 4,
 };
 
+/** A certificate given as PEM or DER, as DER. */
+function certificateBytes(value: string | Uint8Array): Uint8Array {
+  if (typeof value !== 'string') return value;
+  try {
+    return new Uint8Array(new X509Certificate(value).raw);
+  } catch {
+    throw new Error('sealer.certificates holds something that is not a certificate');
+  }
+}
+
+/**
+ * Where the seal key is. With an external signer the certificates come from the options, so
+ * the chain checked at start-up is the chain every seal carries, and nothing has to be
+ * asked of the signer before there is a document to seal.
+ */
+function sealKey(sealer: SealerOptions): { key: SealKey; chain: Uint8Array[] | null } {
+  const hasFile = sealer.p12 !== undefined || sealer.passphrase !== undefined;
+  const hasSigner = sealer.signer !== undefined || sealer.certificates !== undefined;
+  if (hasFile === hasSigner) {
+    throw new Error('sealer needs either p12 and passphrase, or signer and certificates');
+  }
+  if (sealer.signer === undefined) {
+    if (sealer.p12 === undefined || sealer.passphrase === undefined) {
+      throw new Error('sealer needs both p12 and passphrase');
+    }
+    return { key: { p12: sealer.p12, passphrase: sealer.passphrase }, chain: null };
+  }
+  const { signer, certificates } = sealer;
+  if (typeof signer.sign !== 'function') throw new Error('sealer.signer needs a sign function');
+  if (!Array.isArray(certificates) || certificates.length === 0) {
+    throw new Error('sealer.certificates needs the seal certificate of sealer.signer');
+  }
+  const chain = certificates.map(certificateBytes);
+  return {
+    key: {
+      signer: {
+        kind: signer.kind,
+        certificateChain: async () => chain,
+        sign: (data) => signer.sign(data),
+      },
+    },
+    chain,
+  };
+}
+
 /**
  * Opens the seal key once at start-up, so a missing, weak or expired key stops the server
  * instead of the first completion, and learns the certificate sealed files must carry.
  */
-function sealTrust(options: SignServerOptions, pdf: PdfEngine): SealTrust | null {
+function sealTrust(
+  options: SignServerOptions,
+  pdf: PdfEngine,
+  chain: Uint8Array[] | null,
+): SealTrust | null {
   if (!pdf.sealCertificate) return null;
-  const { sha256 } = pdf.sealCertificate({
-    p12: options.sealer.p12,
-    passphrase: options.sealer.passphrase,
-    allowWeakKey: options.sealer.allowWeakKey ?? false,
-  });
+  const allowWeakKey = options.sealer.allowWeakKey ?? false;
+  const { sha256 } = pdf.sealCertificate(
+    chain
+      ? { certificates: chain, allowWeakKey }
+      : { p12: options.sealer.p12!, passphrase: options.sealer.passphrase!, allowWeakKey },
+  );
   const extra = options.sealer.trust ?? {};
   return { ...extra, fingerprints: [sha256, ...(extra.fingerprints ?? [])] };
 }
@@ -178,6 +233,7 @@ export function createRuntime(options: SignServerOptions, pdf: PdfEngine): Runti
     if (hook.secret.length < 16) throw new Error(`Webhook secret for ${hook.url} is too short`);
   }
   const templateStore = options.templateStore ?? options.store.templateStore;
+  const seal = sealKey(options.sealer);
   return {
     store: options.store,
     ...(templateStore ? { templateStore } : {}),
@@ -212,8 +268,7 @@ export function createRuntime(options: SignServerOptions, pdf: PdfEngine): Runti
     publicUrl,
     basePath,
     sealer: {
-      p12: options.sealer.p12,
-      passphrase: options.sealer.passphrase,
+      ...seal.key,
       reason: options.sealer.reason ?? 'Signed and sealed by Codevibe Sign',
       location: options.sealer.location ?? '',
       allowWeakKey: options.sealer.allowWeakKey ?? false,
@@ -222,7 +277,7 @@ export function createRuntime(options: SignServerOptions, pdf: PdfEngine): Runti
         ? { tsaRequired: options.sealer.tsaRequired }
         : {}),
     },
-    sealTrust: sealTrust(options, pdf),
+    sealTrust: sealTrust(options, pdf, seal.chain),
     signingUrl: options.signingUrl ?? ((token) => `${publicUrl}${basePath}/sign/${token}`),
     signingPageUrl: options.signingPageUrl ?? `${publicUrl}/sign`,
     secureCookies: publicUrl.startsWith('https:'),
