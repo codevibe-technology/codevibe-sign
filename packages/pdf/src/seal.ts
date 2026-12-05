@@ -83,8 +83,34 @@ export function parseCertificate(binary: string): forge.pki.Certificate {
   }
 }
 
+/**
+ * A signer's own failure (the token is unplugged, the signing service cannot be reached) as
+ * `SEAL_FAILED` with `details.reason` `signer_unavailable`, so a caller can tell it from a bad
+ * file or a bad certificate and try again later. A `SignError` the signer throws is kept.
+ */
+function guarded(signer: SealProvider): SealProvider {
+  const attempt = async <T>(work: () => Promise<T>): Promise<T> => {
+    try {
+      return await work();
+    } catch (error) {
+      if (error instanceof SignError) throw error;
+      throw new SignError('SEAL_FAILED', 'The seal signer could not be used.', {
+        option: 'signer',
+        provider: signer.kind,
+        reason: 'signer_unavailable',
+        cause: error instanceof Error ? error.message : String(error),
+      });
+    }
+  };
+  return {
+    kind: signer.kind,
+    certificateChain: () => attempt(() => signer.certificateChain()),
+    sign: (data) => attempt(() => signer.sign(data)),
+  };
+}
+
 export function sealProvider(options: SealOptions): SealProvider {
-  if (options.signer) return options.signer;
+  if (options.signer) return guarded(options.signer);
   if (!options.p12) {
     throw new SignError('SEAL_FAILED', 'seal() needs a p12 file or a signer.', {
       option: 'p12',

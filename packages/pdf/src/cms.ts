@@ -351,6 +351,34 @@ export interface CadesInput {
 }
 
 /**
+ * Refuses a signature value the seal certificate's key did not make over `data`: a signer that
+ * answers with another key, or with something that is no signature, must never end up in a
+ * file that then fails to verify.
+ */
+function assertSignedBy(
+  certificate: forge.pki.Certificate,
+  data: Buffer,
+  signature: Uint8Array,
+): void {
+  const made = (): boolean => {
+    try {
+      const publicKey = certificate.publicKey as forge.pki.rsa.PublicKey;
+      return publicKey.verify(sha256Binary(data), toBinary(signature));
+    } catch {
+      // forge throws on a value that is not a PKCS#1 signature at all.
+      return false;
+    }
+  };
+  if (!made()) {
+    throw new SignError(
+      'SEAL_FAILED',
+      'The signer returned a signature that the seal certificate did not make.',
+      { option: 'signer', reason: 'signature_mismatch' },
+    );
+  }
+}
+
+/**
  * Builds a detached CMS SignedData for PAdES (SubFilter ETSI.CAdES.detached): signed
  * attributes are content-type, message-digest and signing-certificate-v2, which is baseline
  * B-B. With a timestamp token the unsigned attribute signature-time-stamp is added, which
@@ -372,6 +400,7 @@ export async function buildCadesSignature(content: Buffer, input: CadesInput): P
 
   const toSign = fromBinary(asn1.toDer(set(signedAttributes)).getBytes());
   const signature = await input.sign(new Uint8Array(toSign));
+  assertSignedBy(certificate, toSign, signature);
   const token = input.timestamp ? await input.timestamp(signature) : null;
 
   const signerInfo = sequence([

@@ -95,11 +95,12 @@ async function startMemory(env: EnvVars, io: Io, stop: StopSignal): Promise<numb
   let sealer: SealerOptions;
   let sealNote: string;
   if (env.SEAL_P12_BASE64?.trim()) {
-    sealer = {
+    const keyFile = {
       p12: new Uint8Array(Buffer.from(env.SEAL_P12_BASE64, 'base64')),
       passphrase: env.SEAL_P12_PASSPHRASE ?? '',
     };
-    sealNote = sealLine(sealer);
+    sealer = keyFile;
+    sealNote = sealLine(keyFile);
   } else {
     const dev = createDevSeal({ days: 30 });
     sealer = { p12: dev.p12, passphrase: dev.passphrase };

@@ -120,6 +120,41 @@ describe('sealCertificate', () => {
     expect(info.sha256).toMatch(/^[0-9a-f]{64}$/);
   });
 
+  it('reads a chain given instead of a key file, as PEM or DER', () => {
+    const fromFile = sealCertificate({ p12: operator.p12, passphrase: operator.passphrase });
+    const fromPem = sealCertificate({ certificates: [operator.certificatePem] });
+    const fromDer = sealCertificate({ certificates: [pemToDer(operator.certificatePem)] });
+    expect(fromPem).toEqual(fromFile);
+    expect(fromDer).toEqual(fromFile);
+
+    const withIssuer = sealCertificate({
+      certificates: [issued.certificatePem, root.certificatePem],
+    });
+    expect(withIssuer.sha256).toBe(
+      sealCertificate({ p12: issued.p12, passphrase: issued.passphrase }).sha256,
+    );
+  });
+
+  it('applies the chain checks of seal() to a given chain', () => {
+    const weak = createTestP12({ bits: 1024 });
+    expect(() => sealCertificate({ certificates: [weak.certificatePem] })).toThrow(/2048/);
+    expect(
+      sealCertificate({ certificates: [weak.certificatePem], allowWeakKey: true }).sha256,
+    ).toMatch(/^[0-9a-f]{64}$/);
+    expect(() => sealCertificate({ certificates: [] })).toThrow(/no seal certificate/);
+    expect(() => sealCertificate({ certificates: ['not a certificate'] })).toThrow(
+      'A certificate of the seal chain is not valid.',
+    );
+    // An issuer that did not sign the seal certificate.
+    expect(() =>
+      sealCertificate({ certificates: [operator.certificatePem, root.certificatePem] }),
+    ).toThrow(/did not issue/);
+    const late = new Date(Date.now() + 50 * 365 * 24 * 60 * 60_000);
+    expect(() => sealCertificate({ certificates: [operator.certificatePem], at: late })).toThrow(
+      SignError,
+    );
+  });
+
   it('applies the same key checks as seal()', () => {
     const weak = createTestP12({ bits: 1024 });
     expect(() => sealCertificate({ p12: weak.p12, passphrase: weak.passphrase })).toThrow(/2048/);

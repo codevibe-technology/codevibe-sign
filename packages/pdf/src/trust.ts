@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import forge from 'node-forge';
 import { SignError } from '@codevibe_technology/sign-core';
-import { assertSealIdentity, certificateDer, readP12 } from './cms';
+import { assertSealChain, assertSealIdentity, certificateDer, readP12 } from './cms';
 import { checkParseLimits, type ParseLimits } from './limits';
 import {
   examineSeal,
@@ -92,6 +92,21 @@ function toDer(certificate: string | Uint8Array): string {
   } catch {
     throw new SignError('VALIDATION', 'A trusted certificate is not a valid PEM certificate.', {
       option: 'trust',
+    });
+  }
+}
+
+/** One certificate of a seal chain given as PEM or DER. */
+function sealChainCertificate(value: string | Uint8Array): forge.pki.Certificate {
+  try {
+    const der =
+      typeof value === 'string'
+        ? forge.pem.decode(value)[0]!.body
+        : Buffer.from(value).toString('binary');
+    return pki.certificateFromAsn1(asn1.fromDer(der));
+  } catch {
+    throw new SignError('SEAL_FAILED', 'A certificate of the seal chain is not valid.', {
+      option: 'certificates',
     });
   }
 }
@@ -253,16 +268,28 @@ function sealFollowsDirectly(bytes: Uint8Array, from: number): boolean {
  * Opens the operator's PKCS#12 file and returns its certificate and fingerprint, with the same
  * checks `seal()` applies (key strength and validity at `at`, default now). Use it at start-up
  * to fail early, and to know which fingerprint `verify()` should trust.
+ *
+ * When the key is not in a file (see `SealProvider`), pass `certificates` instead: the seal
+ * certificate first, then the certificates that issued it, as PEM or DER. The chain gets the
+ * same checks; the key itself is never needed.
  */
-export function sealCertificate(options: {
-  p12: Uint8Array;
-  passphrase?: string;
-  allowWeakKey?: boolean;
-  at?: Date;
-}): SealCertificate {
-  const identity = readP12(options.p12, options.passphrase ?? '');
-  assertSealIdentity(identity, options.at ?? new Date(), options.allowWeakKey ?? false);
-  const { certificate } = identity;
+export function sealCertificate(
+  options:
+    | { p12: Uint8Array; passphrase?: string; allowWeakKey?: boolean; at?: Date }
+    | { certificates: (string | Uint8Array)[]; allowWeakKey?: boolean; at?: Date },
+): SealCertificate {
+  const at = options.at ?? new Date();
+  const allowWeak = options.allowWeakKey ?? false;
+  let certificate: forge.pki.Certificate;
+  if ('certificates' in options) {
+    const chain = options.certificates.map((value) => sealChainCertificate(value));
+    assertSealChain(chain, at, allowWeak);
+    certificate = chain[0]!;
+  } else {
+    const identity = readP12(options.p12, options.passphrase ?? '');
+    assertSealIdentity(identity, at, allowWeak);
+    certificate = identity.certificate;
+  }
   const field = (name: string) => {
     const entry = certificate.subject.getField(name) as { value?: unknown } | null;
     return typeof entry?.value === 'string' ? entry.value : undefined;
