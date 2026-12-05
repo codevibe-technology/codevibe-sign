@@ -35,7 +35,13 @@ describe('the price of a seal', () => {
     const offer = sealCreditsOffer(config, 'free');
     expect(offer.unavailable).toBe('price_not_set');
     expect(offer.pricePaise).toBeNull();
-    expect(SEAL_CREDITS_UNAVAILABLE_MESSAGES.price_not_set).toMatch(/coming soon/);
+    expect(SEAL_CREDITS_UNAVAILABLE_MESSAGES.price_not_set).toBe(
+      'Seal credits are not on sale on this server yet. Write to hello@codevibe.in to use the Codevibe seal.',
+    );
+    // Never a promise of a date.
+    for (const message of Object.values(SEAL_CREDITS_UNAVAILABLE_MESSAGES)) {
+      expect(message).not.toMatch(/soon/i);
+    }
   });
 
   it('does not complain about the price on a live install that runs no seal service', () => {

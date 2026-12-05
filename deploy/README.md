@@ -668,7 +668,7 @@ is off until you turn it on, and it exists only with `PLAN_MODE=hosted`.
 
 1. In `.env` set `SEAL_SERVICE=true` and the price of one seal, `SEAL_PRICE_INR` (rupees
    before GST). While the price is unset on a live install (`BILLING_LIVE=true`) seal credits
-   are not sold and the settings page says the price is coming soon. `SEAL_CREDIT_PACKS` sets
+   are not sold: the settings page shows no buy button and says to write to hello@codevibe.in. `SEAL_CREDIT_PACKS` sets
    the pack sizes; `SEAL_INCLUDED_PLANS` names plans that seal without credits (none by
    default). Run `./restart.sh`.
 2. Payments use the Razorpay keys and invoice settings of section 12; there is nothing else

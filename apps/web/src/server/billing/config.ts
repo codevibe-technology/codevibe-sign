@@ -605,7 +605,7 @@ export type SealCreditsUnavailable = 'payments_not_configured' | 'price_not_set'
 export interface SealCreditsOffer {
   /** Null when seal credits can be bought now. */
   unavailable: SealCreditsUnavailable | null;
-  /** Price of one seal before tax; null shows as "Price coming soon". */
+  /** Price of one seal before tax; null when no price is set, and nothing is sold then. */
   pricePaise: Paise | null;
   packs: number[];
   gstPercent: number;
@@ -631,6 +631,8 @@ export function sealCreditsOffer(config: BillingConfig, plan: Plan): SealCredits
 }
 
 export const SEAL_CREDITS_UNAVAILABLE_MESSAGES: Record<SealCreditsUnavailable, string> = {
-  payments_not_configured: 'Buying seal credits is not available yet. It is coming soon.',
-  price_not_set: 'The price of a seal has not been published yet. It is coming soon.',
+  payments_not_configured:
+    'Seal credits are not on sale on this server yet. Write to hello@codevibe.in to use the Codevibe seal.',
+  price_not_set:
+    'Seal credits are not on sale on this server yet. Write to hello@codevibe.in to use the Codevibe seal.',
 };

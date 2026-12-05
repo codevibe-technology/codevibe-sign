@@ -37,8 +37,10 @@ const TONES: Record<SealVerificationStatus, 'warning' | 'success' | 'danger'> = 
 };
 
 const UNAVAILABLE: Record<NonNullable<SealOfferView['unavailable']>, string> = {
-  payments_not_configured: 'Buying seal credits is not available yet. It is coming soon.',
-  price_not_set: 'The price of a seal has not been published yet. It is coming soon.',
+  payments_not_configured:
+    'Seal credits are not on sale on this server yet. Write to hello@codevibe.in to use the Codevibe seal.',
+  price_not_set:
+    'Seal credits are not on sale on this server yet. Write to hello@codevibe.in to use the Codevibe seal.',
 };
 
 const ENTRY_LABELS: Record<SealCreditEntry['kind'], string> = {
