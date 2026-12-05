@@ -263,6 +263,9 @@ Opens the PKCS#12 file with the same checks as `seal()` and returns
 `{ pem, sha256, subject, notBefore, notAfter }`. Call it at start-up to fail early, and keep
 `sha256` (or `pem`) as what `verify()` should trust.
 
+When the key is not in a file, pass `{ certificates, allowWeakKey?, at? }` instead: the seal
+certificate first, then its issuers, as PEM or DER. The chain gets the same checks.
+
 ### `createDevSeal(options?) → DevSeal`
 
 Creates a self-signed RSA-2048 sealing certificate for development and tests and returns

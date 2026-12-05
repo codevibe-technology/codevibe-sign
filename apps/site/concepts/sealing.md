@@ -47,6 +47,11 @@ You need a certificate and private key as a PKCS#12 (`.p12`) file.
   [How the seal works in PDF readers](/guides/seal-in-pdf-readers).
 - Treat the key like a password. Anyone who has it can seal files in your name.
 
+The key does not have to be on the server. With an external signer the server sends a few
+hundred bytes to whatever holds the key (a hardware token, a key service, another server) and
+gets the signature back; the document stays where it is. See
+[A seal key held somewhere else](/api/server#a-seal-key-held-somewhere-else).
+
 ## Verifying a file
 
 Anyone with the sealed PDF can check it without contacting your server:
