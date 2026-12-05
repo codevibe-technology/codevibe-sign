@@ -68,6 +68,38 @@ describe('verifyWebhook', () => {
   });
 });
 
+describe('verifyWebhook with a configured header', () => {
+  const header = () => signWebhook('s3cret', body, t);
+
+  it('reads the named header from Headers or a plain object, in any case', async () => {
+    const headers = new Headers({ 'X-Hrvibe-Signature': header() });
+    expect(
+      await verifyWebhook('s3cret', headers, body, { now, header: 'x-hrvibe-signature' }),
+    ).toBe(true);
+    const plain = { 'x-hrvibe-signature': [header()] };
+    expect(await verifyWebhook('s3cret', plain, body, { now, header: 'X-Hrvibe-Signature' })).toBe(
+      true,
+    );
+  });
+
+  it('reads the default header when no name is given', async () => {
+    expect(await verifyWebhook('s3cret', { [SIGNATURE_HEADER]: header() }, body, { now })).toBe(
+      true,
+    );
+    const custom = new Headers({ 'x-hrvibe-signature': header() });
+    expect(await verifyWebhook('s3cret', custom, body, { now })).toBe(false);
+  });
+
+  it('lets readWebhook check the configured header too', async () => {
+    const headers = new Headers({ 'x-hrvibe-signature': header() });
+    const parsed = await readWebhook('s3cret', headers, body, {
+      now,
+      header: 'x-hrvibe-signature',
+    });
+    expect(parsed.id).toBe('d1');
+  });
+});
+
 describe('readWebhook', () => {
   it('throws WEBHOOK_INVALID for a bad signature', async () => {
     await expect(readWebhook('s', 't=1,v1=00', body, { now })).rejects.toMatchObject({

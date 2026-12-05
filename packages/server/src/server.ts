@@ -1,3 +1,4 @@
+import { SignError } from '@codevibe_technology/sign-core';
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { defaultPdfEngine } from './engine';
@@ -15,12 +16,16 @@ import { signerRoutes } from './routes/signer';
 import { templateRoutes } from './routes/templates';
 import { verifyRateLimit, verifyRoutes } from './routes/verify';
 import { createRuntime } from './runtime/context';
+import { DEFAULT_WORKSPACE } from './tenancy';
 import { tick, type TickOptions, type TickResult } from './runtime/tick';
 import { verifySealedPdf, type PublicVerification } from './verification';
 import {
   attemptWebhook,
   buildTestWebhookBody,
+  eventWebhookBody,
   reportWebhook,
+  shapeWebhookBody,
+  TEST_EVENT,
   type WebhookPayload,
 } from './runtime/webhooks';
 
@@ -41,21 +46,32 @@ export interface SignServer {
    */
   sendTestWebhook(input: { workspaceId: string; url: string }): Promise<WebhookDeliveryReport>;
   /**
-   * Posts an earlier delivery again now, with the same id and body, for example after the
-   * receiver was fixed. The target is looked up again, so its current secret signs it.
+   * Posts an earlier delivery again now, under the same id, for example after the receiver
+   * was fixed. The target is looked up again, so its current secret signs it.
+   *
+   * Pass the `body` that was sent to post the same bytes, or pass `event`, `envelopeId` and
+   * `recipientId` from the delivery report instead to build the body again from the
+   * envelope as it is now, with `webhookFormat` applied and `createdAt` set to now. Then a
+   * delivery log need not keep bodies, or the recipient details in them. Throws
+   * `ENVELOPE_NOT_FOUND` when the envelope is not in that workspace.
    */
-  redeliverWebhook(input: {
-    workspaceId: string;
-    url: string;
-    deliveryId: string;
-    body: string;
-  }): Promise<WebhookDeliveryReport>;
+  redeliverWebhook(input: RedeliverWebhookInput): Promise<WebhookDeliveryReport>;
   /**
    * What `POST /v1/verify` answers for these bytes, for a page of your own that checks sealed
    * files. Apply your own rate limit before calling it; nothing is stored.
    */
   verifyPdf(bytes: Uint8Array): Promise<PublicVerification>;
 }
+
+/** What `redeliverWebhook` takes: the stored body, or what to build it again from. */
+export type RedeliverWebhookInput = {
+  workspaceId: string;
+  url: string;
+  deliveryId: string;
+} & (
+  | { body: string }
+  | { body?: undefined; event: string; envelopeId: string; recipientId?: string | null }
+);
 
 export function createSignServer(options: SignServerOptions): SignServer {
   const rt = createRuntime(options, options.pdf ?? defaultPdfEngine);
@@ -127,13 +143,44 @@ export function createSignServer(options: SignServerOptions): SignServer {
   return {
     app,
     tick: (tickOptions) => tick(rt, tickOptions),
-    sendTestWebhook({ workspaceId, url }) {
+    async sendTestWebhook({ workspaceId, url }) {
       const deliveryId = rt.ids.id();
-      const body = buildTestWebhookBody(deliveryId, rt.clock.now());
-      return deliverNow({ url, workspaceId, deliveryId, body });
+      const body = await shapeWebhookBody(rt, {
+        workspaceId,
+        envelope: null,
+        recipient: null,
+        body: buildTestWebhookBody(deliveryId, rt.clock.now(), rt.webhookFormat.name),
+      });
+      return deliverNow({ url, workspaceId, deliveryId, body, event: TEST_EVENT });
     },
-    redeliverWebhook: ({ workspaceId, url, deliveryId, body }) =>
-      deliverNow({ url, workspaceId, deliveryId, body }),
+    async redeliverWebhook(input) {
+      const { workspaceId, url, deliveryId } = input;
+      if (input.body !== undefined)
+        return deliverNow({ url, workspaceId, deliveryId, body: input.body });
+      const { event, envelopeId } = input;
+      const recipientId = input.recipientId ?? null;
+      const stored = await rt.store.load(envelopeId, { workspaceId });
+      if (!stored || (stored.workspaceId ?? DEFAULT_WORKSPACE) !== workspaceId) {
+        throw new SignError('ENVELOPE_NOT_FOUND', 'Envelope not found');
+      }
+      const body = await eventWebhookBody(rt, {
+        deliveryId,
+        event,
+        workspaceId,
+        envelope: stored.envelope,
+        recipientId,
+        now: rt.clock.now(),
+      });
+      return deliverNow({
+        url,
+        workspaceId,
+        deliveryId,
+        body,
+        event,
+        envelopeId,
+        ...(recipientId ? { recipientId } : {}),
+      });
+    },
     verifyPdf: (bytes) => verifySealedPdf(rt, bytes),
     async idle() {
       while (rt.inflight.size > 0) await Promise.allSettled([...rt.inflight]);

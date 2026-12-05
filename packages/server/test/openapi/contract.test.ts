@@ -567,6 +567,8 @@ describe('a full run against the server', () => {
       expect(validate(JSON.parse(delivery.body)), JSON.stringify(validate.errors)).toBe(true);
     }
     expect(h.deliveries.length).toBeGreaterThan(0);
+    // Events about one recipient, such as a signature, name them and still match the schema.
+    expect(h.deliveries.some((d) => JSON.parse(d.body).data.recipient)).toBe(true);
 
     const test = await h.server.sendTestWebhook({
       workspaceId: 'default',

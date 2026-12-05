@@ -47,7 +47,13 @@ export async function mutate(rt: Runtime, id: Id, apply: Apply, scope?: Scope): 
     }
     const nextSeq = (await rt.store.listEvents(id, { workspaceId: owner })).length + 1;
     const committed = await commitTransition(result, nextSeq, rt.hasher);
-    const jobs = await effectsToJobs(rt, committed.envelope, committed.effects, owner);
+    const jobs = await effectsToJobs(
+      rt,
+      committed.envelope,
+      committed.effects,
+      owner,
+      committed.events,
+    );
     try {
       await rt.store.commit(committed.envelope, committed.events, stored.version, jobs, {
         workspaceId: owner,
@@ -69,7 +75,13 @@ export async function create(
   workspaceId: string = DEFAULT_WORKSPACE,
 ): Promise<Envelope> {
   const committed = await commitTransition(result, 1, rt.hasher);
-  const jobs = await effectsToJobs(rt, committed.envelope, committed.effects, workspaceId);
+  const jobs = await effectsToJobs(
+    rt,
+    committed.envelope,
+    committed.effects,
+    workspaceId,
+    committed.events,
+  );
   await rt.store.commit(committed.envelope, committed.events, 0, jobs, { workspaceId });
   await announce(rt, workspaceId, committed.envelope.id, committed.events);
   await dispatchJobs(rt, jobs);

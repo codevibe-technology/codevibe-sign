@@ -1,4 +1,4 @@
-export { createSignServer, type SignServer } from './server';
+export { createSignServer, type SignServer, type RedeliverWebhookInput } from './server';
 export {
   startSignServer,
   listen,
@@ -15,6 +15,10 @@ export type {
   WebhookTarget,
   WebhookEvent,
   WebhookDeliveryReport,
+  WebhookFormat,
+  WebhookBody,
+  WebhookBodyInput,
+  WebhookRecipientField,
   EnvelopeChange,
 } from './options';
 export {
@@ -45,7 +49,15 @@ export type {
 export { esignedFileKey, providerAuditTrailKey } from './esign/flow';
 export { certificateFileKey, sealedFileKey } from './runtime/seal';
 export type { TickResult, TickOptions } from './runtime/tick';
-export { signWebhook, verifyWebhook, SIGNATURE_HEADER, TEST_EVENT } from './runtime/webhooks';
+export {
+  signWebhook,
+  verifyWebhook,
+  SIGNATURE_HEADER,
+  DELIVERY_HEADER,
+  TEST_EVENT,
+  type SignatureHeaders,
+  type VerifyWebhookOptions,
+} from './runtime/webhooks';
 export {
   checkWebhookUrl,
   isPublicAddress,

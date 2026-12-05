@@ -160,6 +160,10 @@ if (delivery.type === 'envelope.completed') {
 
 Pass the body exactly as received. `verifyWebhook(secret, header, rawBody, { toleranceSeconds })`
 returns a boolean instead of throwing. Signatures older than five minutes are rejected.
+`header` may also be all the request headers (a `Headers` object or Node's `req.headers`); the
+signature is then read from `x-codevibe-signature`, or from `options.header` when the server
+renamed it with `webhookFormat.signatureHeader`. Events about one recipient, such as a
+signature, name them in `data.recipient`.
 
 ## Errors, retries and idempotency
 

@@ -4,19 +4,34 @@ import type { WebhookDelivery } from './types';
 
 export const SIGNATURE_HEADER = 'x-codevibe-signature';
 
-/** A header value as frameworks hand it over; Node gives `string[]` for repeated headers. */
-export type SignatureHeader = string | string[] | null | undefined;
+/**
+ * The signature header's value as frameworks hand it over (Node gives `string[]` for repeated
+ * headers), or all the request headers: a `Headers` object or a plain object.
+ */
+export type SignatureHeader =
+  | string
+  | string[]
+  | { get(name: string): string | null }
+  | Record<string, string | string[] | undefined>
+  | null
+  | undefined;
 
 export interface VerifyWebhookOptions {
   /** Oldest signature to accept, in seconds. Default 300. */
   toleranceSeconds?: number;
   now?: Date;
+  /**
+   * The header to read when you pass all the request headers: the server's
+   * `webhookFormat.signatureHeader`. Default `x-codevibe-signature`.
+   */
+  header?: string;
 }
 
 /**
- * Checks the `x-codevibe-signature` header (`t=<unix seconds>,v1=<hex HMAC-SHA256 of
- * "<t>.<body>">`) against the raw request body. Pass the body exactly as received: parsing
- * and re-serialising the JSON changes the bytes and the check fails.
+ * Checks the signature header (`t=<unix seconds>,v1=<hex HMAC-SHA256 of "<t>.<body>">`,
+ * `x-codevibe-signature` unless the server names another) against the raw request body. Pass
+ * the body exactly as received: parsing and re-serialising the JSON changes the bytes and the
+ * check fails.
  */
 export async function verifyWebhook(
   secret: string,
@@ -24,7 +39,7 @@ export async function verifyWebhook(
   rawBody: string | Uint8Array,
   options: VerifyWebhookOptions = {},
 ): Promise<boolean> {
-  const parsed = parseHeader(signatureHeader);
+  const parsed = parseHeader(headerValue(signatureHeader, options.header ?? SIGNATURE_HEADER));
   if (!parsed) return false;
   const now = Math.floor((options.now ?? new Date()).getTime() / 1000);
   if (Math.abs(now - parsed.t) > (options.toleranceSeconds ?? 300)) return false;
@@ -49,8 +64,23 @@ export async function readWebhook(
   return JSON.parse(text) as WebhookDelivery;
 }
 
-function parseHeader(header: SignatureHeader): { t: number; v1: string[] } | null {
-  if (Array.isArray(header)) header = header.join(',');
+function headerValue(source: SignatureHeader, name: string): string | null {
+  if (source === null || source === undefined) return null;
+  if (typeof source === 'string') return source;
+  if (Array.isArray(source)) return source.join(',');
+  if (typeof (source as { get?: unknown }).get === 'function') {
+    return (source as { get(name: string): string | null }).get(name);
+  }
+  const wanted = name.toLowerCase();
+  for (const [key, value] of Object.entries(source as Record<string, unknown>)) {
+    if (key.toLowerCase() !== wanted) continue;
+    if (typeof value === 'string') return value;
+    if (Array.isArray(value)) return value.join(',');
+  }
+  return null;
+}
+
+function parseHeader(header: string | null): { t: number; v1: string[] } | null {
   if (!header) return null;
   let t = Number.NaN;
   const v1: string[] = [];
