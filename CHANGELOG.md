@@ -25,6 +25,16 @@ the minor version and says so in its first line.
   decline is recorded as a decline, not as an expired request a day later. It uses the new
   optional `fetchStatus` on `EsignProvider`, which the Leegality provider implements. Polling
   is off by default. Migration `0007_esign_poll` adds one column for it.
+- Webhooks fit your product: `webhookFormat` limits the recipient details in each body (for
+  example no email addresses), shapes the body with your own function before it is signed, and
+  renames the signature and delivery headers, the user agent and the name in the test event.
+  `webhookEffects: 'background'` sends webhooks after the response even when other effects are
+  awaited, so a slow receiver never holds a signer's request; `'queue'` leaves them for
+  `tick()`. Events about one recipient, such as a signature or a decline, name them in
+  `data.recipient`. Delivery reports carry `envelopeId` and `recipientId`, and
+  `redeliverWebhook` can build the body again from them, so a delivery log need not keep
+  bodies. `verifyWebhook` takes all the request headers and the renamed header's name. Without
+  the new options, deliveries are sent as before.
 - The server passes the workspace to your store where it knows it: `load` and `listEvents`
   take an optional `{ workspaceId }`, and `commit` carries `options.workspaceId` on every
   save. The built-in stores ignore it.

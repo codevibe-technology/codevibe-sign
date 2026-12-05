@@ -266,11 +266,88 @@ exported for checking URLs when integrators register them.
 If you pass `fetch`, deliveries use it; the URL and addresses are still checked, but the
 connection cannot be pinned to the checked address.
 
+### Format, brand and timing
+
+Events about one recipient (viewed, signed, declined, invited, reminded and the like) name
+them in `data.recipient`, with the same fields as `data.envelope.recipients`. Events about the
+whole envelope, such as `envelope.sent`, have no `data.recipient`.
+
+`webhookFormat` changes what deliveries look like. Every part is optional, and without it
+deliveries are exactly as described above.
+
+<!-- check:
+import type { SignServerOptions } from '@codevibe_technology/sign-server';
+-->
+
+```ts check
+const options: Pick<SignServerOptions, 'webhookFormat' | 'webhookEffects'> = {
+  webhookFormat: {
+    // Keep email addresses out of every body; the recipient id is always sent.
+    recipientFields: ['name', 'role', 'status', 'actedAt'],
+    // Or shape the body yourself. id, type and createdAt are always the server's.
+    body: ({ event, envelope, recipient, body }) => ({
+      ...body,
+      data: { event, documentId: envelope?.id ?? null, signer: recipient?.name ?? null },
+    }),
+    name: 'Acme HR', // in the test event's message
+    signatureHeader: 'x-acme-signature',
+    deliveryHeader: 'x-acme-delivery',
+    userAgent: 'acme-hr-webhooks',
+  },
+  // Never hold a signer's request for a slow receiver, even with effects: 'await'.
+  webhookEffects: 'background',
+};
+```
+
+- `recipientFields` limits the recipient details in `data.envelope.recipients` and
+  `data.recipient` to `name`, `email`, `role`, `status` and `actedAt` as listed. The default is
+  all of them.
+- `body({ event, workspaceId, envelope, recipient, body })` runs once per delivery when the
+  event happens, and for test events (`envelope` is null) and rebuilt redeliveries. Its result
+  is signed and frozen, so retries send the same bytes. Keep it quick. If it throws, the
+  delivery carries a minimal body (`id`, `type`, `createdAt`, the envelope id and status, and
+  the recipient id) and the error is logged.
+- `signatureHeader`, `deliveryHeader` and `userAgent` replace `x-codevibe-signature`,
+  `x-codevibe-delivery` and `codevibe-sign-webhooks`. Receivers pass the value of the renamed
+  header to `verifyWebhook`, or all the request headers and its name:
+  `verifyWebhook(secret, req.headers, rawBody, { header: 'x-acme-signature' })`.
+
+`webhookEffects` decides when deliveries are sent, apart from the other effects. By default it
+follows `effects`. `background` sends them just after the response, so a receiver that takes
+the full 10 seconds never slows a signer down; `queue` leaves them for the next `tick()`;
+`await` sends them before the response. Each delivery is saved with the change either way and
+retried by `tick()` if it fails.
+
+Every `onWebhookDelivery` report also carries `envelopeId` and `recipientId`. With them a
+delivery log can skip the body, and with it the recipient details, and still redeliver:
+
+<!-- check:
+import type { SignServer, WebhookDeliveryReport } from '@codevibe_technology/sign-server';
+declare const sign: SignServer;
+declare const report: WebhookDeliveryReport;
+-->
+
+```ts check
+await sign.redeliverWebhook({
+  workspaceId: report.workspaceId,
+  url: report.url,
+  deliveryId: report.deliveryId,
+  event: report.event,
+  envelopeId: report.envelopeId!,
+  recipientId: report.recipientId ?? null,
+});
+```
+
+Without `body`, the body is built again from the envelope as it is now, with `webhookFormat`
+applied, under the same delivery id and with `createdAt` set to now. It throws
+`ENVELOPE_NOT_FOUND` when the envelope is not in that workspace.
+
 ## Background work
 
 Invitations, reminders, completion copies, webhooks and sealing are jobs in the store.
 They run right after the request (`effects: 'await'`, the default) or just after the
-response (`'background'`), and `tick()` retries the ones that failed. Call `tick()` every
+response (`'background'`), and `tick()` retries the ones that failed. Webhooks can be set
+apart with `webhookEffects`; see [Webhooks](#webhooks). Call `tick()` every
 minute: it also sends due reminders and expires envelopes.
 
 ## Adapters

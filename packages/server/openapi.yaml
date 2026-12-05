@@ -2035,6 +2035,10 @@ webhooks:
         `t=<unix seconds>,v1=<hex HMAC-SHA256 of "<t>.<raw body>">` with the target's secret.
         Reject it when the HMAC does not match or `t` is more than five minutes old.
         `verifyWebhook(secret, header, rawBody)` from the server or client package does this.
+
+        This is the default format. A server that embeds the engine may rename the two
+        `x-codevibe-` headers and the user agent, leave recipient details out, or shape the
+        body with its `webhookFormat` option; `id`, `type` and `createdAt` are always present.
       parameters:
         - name: x-codevibe-signature
           in: header
@@ -4380,20 +4384,29 @@ components:
                 recipients:
                   type: array
                   items:
-                    type: object
-                    additionalProperties: false
-                    required: [id, name, email, role, status, actedAt]
-                    properties:
-                      id:
-                        $ref: '#/components/schemas/Id'
-                      name:
-                        type: string
-                      email:
-                        type: [string, 'null']
-                      role:
-                        $ref: '#/components/schemas/RecipientRole'
-                      status:
-                        $ref: '#/components/schemas/RecipientStatus'
-                      actedAt:
-                        type: [string, 'null']
-                        format: date-time
+                    $ref: '#/components/schemas/WebhookRecipient'
+            recipient:
+              allOf:
+                - $ref: '#/components/schemas/WebhookRecipient'
+              description: |
+                The recipient the event is about, for example who viewed, signed or declined, as
+                it is after the event. Absent when the event names no single recipient, such as
+                `envelope.sent` or `envelope.completed`.
+    WebhookRecipient:
+      type: object
+      additionalProperties: false
+      required: [id, name, email, role, status, actedAt]
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        name:
+          type: string
+        email:
+          type: [string, 'null']
+        role:
+          $ref: '#/components/schemas/RecipientRole'
+        status:
+          $ref: '#/components/schemas/RecipientStatus'
+        actedAt:
+          type: [string, 'null']
+          format: date-time

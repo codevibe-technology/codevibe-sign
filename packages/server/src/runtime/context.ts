@@ -30,6 +30,7 @@ import type { ServerStore, TemplateStore } from '../store/types';
 import type { Principal } from '../tenancy';
 import { defaultTemplates, type MailTemplates, type WorkspaceMail } from '../templates';
 import { checkWebhookUrl, type WebhookSecurity } from './webhook-guard';
+import { resolveWebhookFormat, type ResolvedWebhookFormat } from './webhooks';
 
 export interface Runtime {
   store: ServerStore;
@@ -63,6 +64,9 @@ export interface Runtime {
   authenticate?: (request: Request) => Promise<Principal | null>;
   webhookTargets?: (workspaceId: string) => Promise<WebhookTarget[]>;
   onWebhookDelivery?: (report: WebhookDeliveryReport) => void | Promise<void>;
+  webhookFormat: ResolvedWebhookFormat;
+  /** When webhook jobs run; the same as `effects` unless `webhookEffects` was set. */
+  webhookEffects: 'await' | 'background' | 'queue';
   onEnvelopeChange?: (change: EnvelopeChange) => void | Promise<void>;
   esign?: EsignOptions;
   /** Base URL of the server, without a trailing slash. */
@@ -161,6 +165,17 @@ function checkedTimeZone(timeZone: string): string {
   return timeZone;
 }
 
+function checkedWebhookEffects(
+  value: SignServerOptions['webhookEffects'],
+  effects: 'await' | 'background',
+): Runtime['webhookEffects'] {
+  if (value === undefined) return effects;
+  if (value !== 'await' && value !== 'background' && value !== 'queue') {
+    throw new Error('webhookEffects must be await, background or queue');
+  }
+  return value;
+}
+
 export function createRuntime(options: SignServerOptions, pdf: PdfEngine): Runtime {
   const publicUrl = options.publicUrl.replace(/\/+$/, '');
   const basePath = normalizeBasePath(options.basePath);
@@ -207,6 +222,8 @@ export function createRuntime(options: SignServerOptions, pdf: PdfEngine): Runti
     ...(options.authenticate ? { authenticate: options.authenticate } : {}),
     ...(options.webhookTargets ? { webhookTargets: options.webhookTargets } : {}),
     ...(options.onWebhookDelivery ? { onWebhookDelivery: options.onWebhookDelivery } : {}),
+    webhookFormat: resolveWebhookFormat(options.webhookFormat),
+    webhookEffects: checkedWebhookEffects(options.webhookEffects, options.effects ?? 'await'),
     ...(options.onEnvelopeChange ? { onEnvelopeChange: options.onEnvelopeChange } : {}),
     ...(options.esign ? { esign: checkedEsign(options.esign) } : {}),
     publicUrl,

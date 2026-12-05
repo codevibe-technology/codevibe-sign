@@ -82,6 +82,10 @@ Each delivery is a `POST` with a JSON body:
 }
 ```
 
+An event about one recipient, such as `recipient.viewed`, `recipient.signed` or
+`recipient.declined`, also names them in `data.recipient`, with the same fields as in
+`recipients`, so you know who acted without comparing lists.
+
 and these headers:
 
 | Header                 | Value                                                   |
@@ -90,6 +94,11 @@ and these headers:
 | `user-agent`           | `codevibe-sign-webhooks`                                |
 | `x-codevibe-delivery`  | The delivery id, the same as `id` in the body           |
 | `x-codevibe-signature` | `t=<unix seconds>,v1=<hex HMAC-SHA256 of "<t>.<body>">` |
+
+A product that embeds the engine may rename these headers, leave recipient details such as
+email addresses out, or shape the body with its `webhookFormat` option; see
+[Webhooks in the server reference](/api/server#webhooks). `id`, `type` and `createdAt` are
+always there, and the signature is made the same way.
 
 ## Verifying the signature
 
@@ -100,7 +109,8 @@ from your clock so a captured request cannot be replayed.
 
 `verifyWebhook(secret, header, rawBody, options?)` from `@codevibe_technology/sign-server` does all of
 this with a constant-time comparison. `options.toleranceSeconds` changes the five-minute
-window.
+window. `header` may also be all the request headers; then the signature is read from
+`x-codevibe-signature`, or from the header named in `options.header` when the server renamed it.
 
 ```ts check
 import { createServer } from 'node:http';

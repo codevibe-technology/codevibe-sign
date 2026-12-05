@@ -1819,7 +1819,7 @@
       "post": {
         "operationId": "envelopeEvent",
         "summary": "Envelope event",
-        "description": "Sent to each configured webhook URL for the audit actions it subscribes to (`*` for\nall), one delivery per action. The body is fixed when the event happens, so a retry\ndelivers the same bytes with the same `id`. Failed deliveries (no 2xx within 10 s) are\nretried with backoff, from 30 seconds up to 12 hours, nine attempts in all.\n\nVerify each delivery before trusting it: the `x-codevibe-signature` header is\n`t=<unix seconds>,v1=<hex HMAC-SHA256 of \"<t>.<raw body>\">` with the target's secret.\nReject it when the HMAC does not match or `t` is more than five minutes old.\n`verifyWebhook(secret, header, rawBody)` from the server or client package does this.\n",
+        "description": "Sent to each configured webhook URL for the audit actions it subscribes to (`*` for\nall), one delivery per action. The body is fixed when the event happens, so a retry\ndelivers the same bytes with the same `id`. Failed deliveries (no 2xx within 10 s) are\nretried with backoff, from 30 seconds up to 12 hours, nine attempts in all.\n\nVerify each delivery before trusting it: the `x-codevibe-signature` header is\n`t=<unix seconds>,v1=<hex HMAC-SHA256 of \"<t>.<raw body>\">` with the target's secret.\nReject it when the HMAC does not match or `t` is more than five minutes old.\n`verifyWebhook(secret, header, rawBody)` from the server or client package does this.\n\nThis is the default format. A server that embeds the engine may rename the two\n`x-codevibe-` headers and the user agent, leave recipient details out, or shape the\nbody with its `webhookFormat` option; `id`, `type` and `createdAt` are always present.\n",
         "parameters": [
           {
             "name": "x-codevibe-signature",
@@ -4051,24 +4051,29 @@
                   "completedAt": { "type": ["string", "null"], "format": "date-time" },
                   "recipients": {
                     "type": "array",
-                    "items": {
-                      "type": "object",
-                      "additionalProperties": false,
-                      "required": ["id", "name", "email", "role", "status", "actedAt"],
-                      "properties": {
-                        "id": { "$ref": "#/components/schemas/Id" },
-                        "name": { "type": "string" },
-                        "email": { "type": ["string", "null"] },
-                        "role": { "$ref": "#/components/schemas/RecipientRole" },
-                        "status": { "$ref": "#/components/schemas/RecipientStatus" },
-                        "actedAt": { "type": ["string", "null"], "format": "date-time" }
-                      }
-                    }
+                    "items": { "$ref": "#/components/schemas/WebhookRecipient" }
                   }
                 }
+              },
+              "recipient": {
+                "allOf": [{ "$ref": "#/components/schemas/WebhookRecipient" }],
+                "description": "The recipient the event is about, for example who viewed, signed or declined, as\nit is after the event. Absent when the event names no single recipient, such as\n`envelope.sent` or `envelope.completed`.\n"
               }
             }
           }
+        }
+      },
+      "WebhookRecipient": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "name", "email", "role", "status", "actedAt"],
+        "properties": {
+          "id": { "$ref": "#/components/schemas/Id" },
+          "name": { "type": "string" },
+          "email": { "type": ["string", "null"] },
+          "role": { "$ref": "#/components/schemas/RecipientRole" },
+          "status": { "$ref": "#/components/schemas/RecipientStatus" },
+          "actedAt": { "type": ["string", "null"], "format": "date-time" }
         }
       }
     }
