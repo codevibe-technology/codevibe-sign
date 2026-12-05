@@ -25,10 +25,22 @@ export interface P12SignerOptions {
   passphrase?: string;
 }
 
+/** A `SealProvider` that can also sign a SHA-256 digest someone else computed. */
+export interface DigestSealProvider extends SealProvider {
+  /**
+   * Signs a SHA-256 digest (32 bytes) with the seal key (RSASSA-PKCS1-v1_5) and returns the
+   * raw signature value: the same value `sign(data)` returns for the data with that digest.
+   * For a server that holds the key and signs for another one, which sends only the digest
+   * of its signed attributes. Throws `VALIDATION` when the digest is not 32 bytes.
+   */
+  signDigest(sha256: Uint8Array): Promise<Uint8Array>;
+}
+
 const fromBinary = (binary: string) => new Uint8Array(Buffer.from(binary, 'binary'));
+const SHA256_BYTES = 32;
 
 /** The default provider: the key and certificates come from a PKCS#12 file. */
-export function p12Signer(options: P12SignerOptions): SealProvider {
+export function p12Signer(options: P12SignerOptions): DigestSealProvider {
   const identity = readP12(options.p12, options.passphrase ?? '');
   return {
     kind: 'p12',
@@ -39,6 +51,21 @@ export function p12Signer(options: P12SignerOptions): SealProvider {
       const md = forge.md.sha256.create();
       md.update(Buffer.from(data).toString('binary'));
       return fromBinary(identity.key.sign(md));
+    },
+    async signDigest(sha256) {
+      if (!(sha256 instanceof Uint8Array) || sha256.length !== SHA256_BYTES) {
+        throw new SignError('VALIDATION', 'A SHA-256 digest is 32 bytes.', {
+          field: 'sha256',
+        });
+      }
+      // forge signs what `digest()` returns under the OID of `algorithm`: the digest is
+      // given as it is, with nothing hashed here.
+      const digest = Buffer.from(sha256).toString('binary');
+      const prehashed = {
+        algorithm: 'sha256',
+        digest: () => forge.util.createBuffer(digest),
+      } as unknown as forge.md.MessageDigest;
+      return fromBinary(identity.key.sign(prehashed));
     },
   };
 }

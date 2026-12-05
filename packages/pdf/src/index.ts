@@ -22,6 +22,7 @@ export type { SealOptions } from './seal';
 export { cscSigner, p12Signer, pkcs11Signer } from './signer';
 export type {
   CscSignerOptions,
+  DigestSealProvider,
   P12SignerOptions,
   Pkcs11SignerOptions,
   SealProvider,
