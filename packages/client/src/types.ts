@@ -319,6 +319,11 @@ export interface PublicVerification {
     events: { seq: number; action: AuditAction; at: IsoDateTime; recipient: string | null }[];
     chain: { valid: boolean; head: string | null; events: number };
   } | null;
+  /**
+   * Only from a server that runs a seal service: the file was sealed for another server,
+   * which keeps the document. Absent otherwise.
+   */
+  serviceSeal?: { sealId: string; sealedFor: string; sealedAt: IsoDateTime };
 }
 
 export interface RecipientCorrection {

@@ -92,6 +92,8 @@ describe('seal and verifySeal', () => {
       signer: { commonName: 'Codevibe Sign Seal', organization: 'Codevibe' },
       signedAt: signingTime.toISOString(),
       signatureCount: 1,
+      // The SHA-256 the signature was made over: what a seal service is asked to sign.
+      signedDigest: expect.stringMatching(/^[0-9a-f]{64}$/),
     });
   });
 

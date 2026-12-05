@@ -1,6 +1,7 @@
 export { createSignServer, type SignServer } from './server';
 export {
   startSignServer,
+  standaloneSealer,
   listen,
   type StandaloneConfig,
   type StandaloneSeal,
@@ -85,6 +86,7 @@ export {
   type Logger,
 } from './errors';
 export { memoryRateLimiter, type RateLimiter, type RateLimitResult } from './http/rate-limit';
+export { addressKey } from './routes/verify';
 export { defaultTemplates, escapeHtml } from './templates';
 export { formatMailDate } from './time-zone';
 export type { ApiDocument, ApiEnvelope } from './views';
