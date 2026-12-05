@@ -166,6 +166,11 @@ export function makeJob(rt: Runtime, kind: Job['kind'], payload: object, leased 
   };
 }
 
+/** The failure in one line; for a signer that could not be used, with what the signer said. */
 function describe(err: unknown): string {
+  if (signerUnavailable(err)) {
+    const cause = (err as SignError).details?.cause;
+    if (typeof cause === 'string' && cause !== '') return `${(err as SignError).message} ${cause}`;
+  }
   return err instanceof Error ? err.message : String(err);
 }

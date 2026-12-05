@@ -81,6 +81,8 @@ export interface SealCheck {
   signer?: { commonName?: string; organization?: string };
   signedAt?: string;
   certificateSha256?: string;
+  /** SHA-256 (hex) of the signed attributes the seal's signature covers; see `sealLog`. */
+  signedDigest?: string;
 }
 
 /** Who sent an envelope and where its record can be looked up, for the certificate page. */

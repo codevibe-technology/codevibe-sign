@@ -3,10 +3,28 @@ export {
   startSignServer,
   listen,
   type StandaloneConfig,
+  type StandaloneSeal,
+  type StandaloneKeyFileSeal,
+  type StandaloneServiceSeal,
   type RunningSignServer,
   type ListenOptions,
 } from './node';
 export { configFromEnv, type EnvConfig, type EnvVars } from './env';
+export {
+  codevibeSealer,
+  codevibeSealSigner,
+  fetchSealCertificates,
+  sealRequestId,
+  SealServiceError,
+  CODEVIBE_SEAL_URL,
+  SEAL_SERVICE_ALGORITHM,
+  SEALED_FOR_MAX,
+  type CodevibeSealOptions,
+  type SealServiceCertificates,
+  type SealServiceErrorCode,
+  type SealSignRequest,
+  type SealSignResponse,
+} from './seal-service';
 export type {
   SignServerOptions,
   ApiKey,
@@ -82,6 +100,7 @@ export type {
   EarlierSignature,
   PublicVerification,
   SealChecks,
+  ServiceSeal,
   VerificationFailure,
   VerifiedEnvelope,
   VerifiedRecipient,
