@@ -1,5 +1,11 @@
 # @codevibe_technology/sign-templates
 
+## 0.5.0
+
+### Patch Changes
+
+- @codevibe_technology/sign-core@0.5.0
+
 ## 0.4.0
 
 ### Patch Changes

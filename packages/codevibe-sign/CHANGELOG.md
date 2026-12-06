@@ -1,5 +1,14 @@
 # codevibe-sign
 
+## 0.5.0
+
+### Patch Changes
+
+- Updated dependencies [7f525c8]
+  - @codevibe_technology/sign-pdf@0.5.0
+  - @codevibe_technology/sign-client@0.5.0
+  - @codevibe_technology/sign-core@0.5.0
+
 ## 0.4.0
 
 ### Patch Changes
