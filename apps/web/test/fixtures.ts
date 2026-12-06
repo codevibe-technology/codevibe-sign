@@ -1,3 +1,4 @@
+import { inflateSync } from 'node:zlib';
 import forge from 'node-forge';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
 
@@ -35,3 +36,30 @@ export function makeP12(passphrase: string): Uint8Array {
 /** A real 1x1 PNG, as base64. */
 export const PNG =
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+
+/**
+ * The text pdf-lib drew with the standard fonts: the hex strings of every Flate stream, decoded.
+ *
+ * Each stream is read by its declared /Length. Reading up to the next `\r?\nendstream` instead
+ * loses a stream whose compressed bytes happen to end in `\r`: that byte is then taken for part
+ * of the line break, the cut-off data no longer inflates, and the page comes back as no text.
+ */
+export function pdfText(bytes: Uint8Array): string {
+  const raw = Buffer.from(bytes).toString('latin1');
+  const streamStart = /(?<!end)stream\r?\n/g;
+  let text = '';
+  for (let match = streamStart.exec(raw); match; match = streamStart.exec(raw)) {
+    const dictionary = raw.slice(raw.lastIndexOf('obj', match.index), match.index);
+    const declared = /\/Length\s+(\d+)(?!\s+\d+\s+R)/.exec(dictionary);
+    if (!declared) throw new Error(`a stream at byte ${match.index} has no direct /Length`);
+    const start = match.index + match[0].length;
+    const end = start + Number(declared[1]);
+    streamStart.lastIndex = end;
+    if (!/\/FlateDecode/.test(dictionary)) continue;
+    const content = inflateSync(bytes.subarray(start, end)).toString('latin1');
+    for (const hex of content.matchAll(/<([0-9A-Fa-f]+)>\s*Tj/g)) {
+      text += `${Buffer.from(hex[1]!, 'hex').toString('latin1')}\n`;
+    }
+  }
+  return text;
+}

@@ -1,12 +1,12 @@
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { inflateSync } from 'node:zlib';
 import { PDFDocument } from 'pdf-lib';
 import { createDevSeal, verifySeal } from '@codevibe_technology/sign-pdf';
 import { describe, expect, it } from 'vitest';
 import type { BillingDetails } from '@/lib/billing/details';
 import { computeTax } from '@/lib/billing/gst';
+import { pdfText } from '../../../test/fixtures';
 import { billingConfig } from './config';
 import { invoiceRendering } from './invoice-assets';
 import {
@@ -75,24 +75,6 @@ function invoice(buyer: BillingDetails, overrides: Partial<InvoiceDocument> = {}
 
 const karnataka = buyerIn('29', 'Bengaluru', null);
 const haryana = buyerIn('06', 'Gurugram', '06AANCC6406C1ZX');
-
-/** The text drawn with the standard fonts: the page's hex strings, decoded. */
-function pdfText(bytes: Uint8Array): string {
-  const raw = Buffer.from(bytes).toString('latin1');
-  let text = '';
-  for (const match of raw.matchAll(/stream\r?\n([\s\S]*?)\r?\nendstream/g)) {
-    let content: string;
-    try {
-      content = inflateSync(Buffer.from(match[1]!, 'latin1')).toString('latin1');
-    } catch {
-      continue;
-    }
-    for (const hex of content.matchAll(/<([0-9A-Fa-f]+)>\s*Tj/g)) {
-      text += `${Buffer.from(hex[1]!, 'hex').toString('latin1')}\n`;
-    }
-  }
-  return text;
-}
 
 const interFonts = () => ({
   regular: new Uint8Array(readFileSync(join(process.cwd(), 'assets/fonts/Inter-Regular.ttf'))),
