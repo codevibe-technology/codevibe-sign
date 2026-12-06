@@ -61,6 +61,12 @@ export interface VerifyResult {
   signedAt?: string;
   /** SHA-256 of the signer certificate (DER), lowercase hex. */
   certificateSha256?: string;
+  /**
+   * SHA-256 of the signed attributes the seal's signature value covers, lowercase hex: the
+   * digest a signer that holds the key elsewhere was asked to sign, and what a signing
+   * service that keeps a log of its seals knows the seal by.
+   */
+  signedDigest?: string;
   /** How the signer certificate was trusted, when it was. */
   trustedBy?: 'certificate' | 'root';
   /** The low-level result for the operator's signature, as `verifySeal` reports one. */
@@ -216,6 +222,7 @@ export async function verify(bytes: Uint8Array, options: VerifyOptions): Promise
     ...(seal.signer ? { signer: seal.signer } : {}),
     ...(seal.signedAt ? { signedAt: seal.signedAt } : {}),
     ...(certificateSha256 ? { certificateSha256 } : {}),
+    ...(seal.signedDigest ? { signedDigest: seal.signedDigest } : {}),
     ...(earlier.length > 0 ? { earlierSignatures: earlier.map(signatureInfo) } : {}),
   };
 

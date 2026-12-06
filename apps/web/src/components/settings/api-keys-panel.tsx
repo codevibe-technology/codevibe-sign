@@ -8,6 +8,7 @@ import { Card, CardHeader } from '@/components/ui/card';
 import { DialogClose, DialogContent, DialogRoot } from '@/components/ui/dialog';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Field, Input } from '@/components/ui/field';
+import { API_KEY_SCOPES, SCOPE_LABELS, type ApiKeyScope } from '@/lib/seal-service';
 import { createApiKeyAction, revokeApiKeyAction } from '@/server/actions/api-keys';
 import { useAction } from './use-action';
 
@@ -18,6 +19,7 @@ export interface ApiKeyRow {
   createdAt: string;
   createdByName: string | null;
   lastUsedAt: string | null;
+  scopes?: ApiKeyScope[];
 }
 
 const when = (iso: string | null) => (iso ? <LocalTime iso={iso} format="day" /> : 'Never');
@@ -26,13 +28,17 @@ export function ApiKeysPanel({
   workspaceId,
   apiUrl,
   keys,
+  sealScope = false,
 }: {
   workspaceId: string;
   apiUrl: string;
   keys: ApiKeyRow[];
+  /** Offer the seal scope: only where the Codevibe seal service runs. */
+  sealScope?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState('');
+  const [scopes, setScopes] = useState<ApiKeyScope[]>(['envelopes']);
   const [created, setCreated] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const create = useAction();
@@ -40,12 +46,19 @@ export function ApiKeysPanel({
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    create.run(() => createApiKeyAction({ workspaceId, name }), {
+    create.run(() => createApiKeyAction({ workspaceId, name, ...(sealScope ? { scopes } : {}) }), {
       onSuccess: (data) => {
         setCreated(data.key);
         setName('');
+        setScopes(['envelopes']);
       },
     });
+  }
+
+  function toggle(scope: ApiKeyScope, on: boolean) {
+    setScopes((current) =>
+      on ? [...new Set([...current, scope])] : current.filter((entry) => entry !== scope),
+    );
   }
 
   function close(next: boolean) {
@@ -91,7 +104,13 @@ export function ApiKeysPanel({
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-medium">{key.name}</p>
                   <p className="text-sm text-muted">
-                    <code>{key.prefix}…</code> · created {when(key.createdAt)}
+                    <code>{key.prefix}…</code>
+                    {sealScope && key.scopes?.includes('seal')
+                      ? key.scopes.includes('envelopes')
+                        ? ' · envelopes and seal'
+                        : ' · seal only'
+                      : ''}{' '}
+                    · created {when(key.createdAt)}
                     {key.createdByName ? ` by ${key.createdByName}` : ''} · last used{' '}
                     {when(key.lastUsedAt)}
                   </p>
@@ -171,13 +190,43 @@ export function ApiKeysPanel({
                   />
                 )}
               </Field>
+              {sealScope ? (
+                <fieldset className="space-y-2">
+                  <legend className="text-sm font-medium">What the key may be used for</legend>
+                  {API_KEY_SCOPES.map((scope) => (
+                    <label key={scope} className="flex items-start gap-3 text-sm">
+                      <input
+                        type="checkbox"
+                        className="mt-1"
+                        checked={scopes.includes(scope)}
+                        onChange={(e) => toggle(scope, e.target.checked)}
+                      />
+                      <span>
+                        <span className="font-medium">{SCOPE_LABELS[scope].name}</span>
+                        <span className="block text-muted">{SCOPE_LABELS[scope].hint}</span>
+                      </span>
+                    </label>
+                  ))}
+                  {create.errors.scopes ? (
+                    <p role="alert" className="text-sm text-danger">
+                      {create.errors.scopes}
+                    </p>
+                  ) : scopes.length === 0 ? (
+                    <p className="text-sm text-muted">Choose at least one.</p>
+                  ) : null}
+                </fieldset>
+              ) : null}
               <div className="flex justify-end gap-3">
                 <DialogClose asChild>
                   <Button type="button" variant="secondary">
                     Cancel
                   </Button>
                 </DialogClose>
-                <Button type="submit" pending={create.pending}>
+                <Button
+                  type="submit"
+                  pending={create.pending}
+                  disabled={sealScope && scopes.length === 0}
+                >
                   Create key
                 </Button>
               </div>

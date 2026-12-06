@@ -706,4 +706,73 @@ insert into app_user_tours (user_id, tour, status)
 alter table app_esign_settings add column own_v4_workflow jsonb;
 `,
   },
+  {
+    name: '0025_seal_service',
+    sql: `
+-- What a key may be used for. Keys made before this keep working as they did.
+alter table app_api_keys add column scopes text[] not null default '{envelopes}';
+
+-- Business verification of an account that wants to seal through the seal service. An
+-- "internal" account is verified, unlimited and never billed: Codevibe's own products.
+create table app_seal_accounts (
+  account_id text primary key references app_accounts (id) on delete cascade,
+  status text not null default 'pending'
+    check (status in ('pending', 'approved', 'rejected', 'suspended')),
+  internal boolean not null default false,
+  organisation_name text not null,
+  tax_id_kind text not null check (tax_id_kind in ('gstin', 'pan')),
+  tax_id text not null,
+  contact_name text not null,
+  contact_email text not null,
+  contact_phone text,
+  submitted_by text references auth_users (id) on delete set null,
+  submitted_at timestamptz not null default now(),
+  decided_at timestamptz,
+  -- Who decided, as the operator's tool named them; not a user of the app.
+  decided_by text,
+  decision_note text,
+  updated_at timestamptz not null default now()
+);
+create index app_seal_accounts_status_idx on app_seal_accounts (status, submitted_at);
+
+create table app_seal_credits (
+  account_id text primary key references app_accounts (id) on delete cascade,
+  available integer not null default 0 check (available >= 0),
+  updated_at timestamptz not null default now()
+);
+
+create table app_seal_credit_ledger (
+  id text primary key,
+  account_id text not null references app_accounts (id) on delete cascade,
+  kind text not null check (kind in ('grant', 'consume', 'void')),
+  credits integer not null check (credits > 0),
+  ref text not null,
+  reason text,
+  mode text check (mode in ('test', 'live')),
+  created_at timestamptz not null default now(),
+  unique (account_id, kind, ref)
+);
+create index app_seal_credit_ledger_account_idx
+  on app_seal_credit_ledger (account_id, created_at desc);
+
+-- Every seal made through the service. No document, file name or content: the digest the
+-- signature was made over, who asked, who it was sealed for and when. The signature value is
+-- kept so the same request can be answered the same way again; it is in the sealed file too.
+create table app_seal_log (
+  id text primary key,
+  account_id text references app_accounts (id) on delete set null,
+  api_key_id text,
+  request_id uuid not null,
+  digest text not null check (digest ~ '^[0-9a-f]{64}$'),
+  sealed_for text not null,
+  certificate_sha256 text not null,
+  signature text not null,
+  billed boolean not null,
+  logged_at timestamptz not null default now(),
+  unique (account_id, request_id)
+);
+create index app_seal_log_digest_idx on app_seal_log (digest, logged_at);
+create index app_seal_log_account_idx on app_seal_log (account_id, logged_at desc);
+`,
+  },
 ];

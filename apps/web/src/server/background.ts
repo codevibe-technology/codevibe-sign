@@ -9,6 +9,7 @@ import { expireOrders, pruneRazorpayEvents } from './billing/orders';
 import { billingDeps } from './billing/runtime';
 import { runSubscriptionTick } from './billing/subscriptions';
 import { resumeBulkSends } from './bulk-worker';
+import { voidTestSealCredits } from './seal/orders';
 import { pruneMailLog } from './mail-log';
 import { signServer } from './sign/server';
 import { pruneDeliveries } from './webhooks';
@@ -23,7 +24,10 @@ async function billingTick() {
   await runSubscriptionTick(db(), deps);
   await notifyInstallBookings(db(), deps);
   await expireOrders(db(), deps);
-  if (deps.config.live) await voidTestCredits(db(), deps.now());
+  if (deps.config.live) {
+    await voidTestCredits(db(), deps.now());
+    await voidTestSealCredits(db(), deps.now());
+  }
   await sendOperatorNotices(db(), {
     mailer: deps.mailer,
     operatorEmail: deps.config.operatorEmail,

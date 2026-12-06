@@ -45,6 +45,24 @@ describe('createAuthenticate', () => {
     );
   });
 
+  it('refuses a key that is for the seal service only, and takes one with both scopes', async () => {
+    const withScopes = (scopes: string[]) =>
+      createAuthenticate({
+        isSender: async () => false,
+        appUrl: APP,
+        resolveApiKey: async () => ({ id: 'key_1', workspaceId: 'ws_a', scopes }),
+        sessionUser: async () => null,
+        roleOf: async () => null,
+      });
+    const call = request('POST', { authorization: 'Bearer cvs_good' });
+    expect(await refusal(withScopes(['seal'])(call))).toBe('FORBIDDEN');
+    expect(await withScopes(['envelopes', 'seal'])(call)).toEqual({
+      id: 'key_1',
+      workspaceId: 'ws_a',
+    });
+    expect(await withScopes(['envelopes'])(call)).toEqual({ id: 'key_1', workspaceId: 'ws_a' });
+  });
+
   it('falls back when there is no key and no workspace header', async () => {
     expect(await setup()(request('GET', { cookie: 'session' }))).toBeNull();
   });

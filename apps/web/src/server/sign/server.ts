@@ -18,6 +18,8 @@ import { findMembership, workspaceTimeZone } from '../workspaces';
 import { planSettings } from '../plans';
 import { certificateSender, ensurePublicRecord, recordUrl } from '../public-records';
 import { isSampleEnvelope } from '../sample-envelope';
+import { readPreviousCertificates } from '../seal/key';
+import { sealService, sealServiceEnabled } from '../seal/runtime';
 import { getTemplate } from '../templates';
 import { createOtpSender, createWorkspaceMail, type WorkspaceMailDeps } from './mail';
 import { mailOrg } from '../mail-identity';
@@ -74,6 +76,7 @@ function build(): SignServer {
   const sql = db();
   const { files, mailer } = appRuntime();
   const store = postgresStore(sql);
+  const previousSeals = readPreviousCertificates(config.SEAL_PREVIOUS_CERTIFICATES_PATH);
   const mailDeps: WorkspaceMailDeps = {
     appUrl: config.APP_URL,
     org: mailOrg(),
@@ -99,6 +102,10 @@ function build(): SignServer {
       p12: readFileSync(config.SEAL_P12_PATH),
       passphrase: config.SEAL_PASSPHRASE,
       allowWeakKey: config.SEAL_ALLOW_WEAK_KEY,
+      // Files sealed with a certificate the seal was moved on from still verify.
+      ...(previousSeals.length > 0
+        ? { trust: { certificates: previousSeals.map((entry) => entry.pem) } }
+        : {}),
       ...(config.SEAL_TSA_URL
         ? { tsaUrl: config.SEAL_TSA_URL, tsaRequired: config.SEAL_TSA_REQUIRED ?? true }
         : {}),
@@ -142,6 +149,8 @@ function build(): SignServer {
     effects: 'background',
     esign: createEsignOptions({ sql }),
     sessionSecret: sessionSecret(config),
+    // The verify routes name who a file was sealed for through the seal service.
+    ...(sealServiceEnabled() ? { sealLog: (digest: string) => sealService().lookup(digest) } : {}),
   });
 }
 

@@ -22,6 +22,7 @@ import type { ServerStore, TemplateStore } from './store/types';
 import type { Principal } from './tenancy';
 import type { WebhookSecurity } from './runtime/webhook-guard';
 import type { MailTemplates, WorkspaceMail } from './templates';
+import type { ServiceSeal } from './verification';
 
 /**
  * A sender credential: the secret itself, or its SHA-256 (hex) so the plain key never has to be
@@ -322,4 +323,11 @@ export interface SignServerOptions {
   fetch?: typeof fetch;
   /** PDF reading, drawing and sealing. Defaults to `@codevibe_technology/sign-pdf`. */
   pdf?: PdfEngine;
+  /**
+   * For a server that seals for other servers and keeps a log of those seals: the log entry
+   * for a digest (the SHA-256 a seal's signature was made over, lowercase hex), or null. The
+   * verify routes ask it and answer `serviceSeal` when there is one. Most servers leave it
+   * unset.
+   */
+  sealLog?: (digest: string) => Promise<ServiceSeal | null>;
 }

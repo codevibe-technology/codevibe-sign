@@ -2,7 +2,8 @@ import { serve, type ServerType } from '@hono/node-server';
 import type { Hono } from 'hono';
 import { localFileStore } from './adapters/files';
 import { mailOtpSender, smtpMailer } from './adapters/mail';
-import type { SignServerOptions } from './options';
+import type { SealerOptions, SignServerOptions } from './options';
+import { codevibeSealer } from './seal-service';
 import { createSignServer, type SignServer } from './server';
 import { migrate, postgresStore } from './store/postgres';
 
@@ -21,18 +22,58 @@ export function listen(app: Hono, options: ListenOptions): Promise<ServerType> {
   });
 }
 
+/** What every standalone seal takes, wherever its key is. */
+export interface StandaloneSealDetails {
+  reason?: string;
+  location?: string;
+  tsaUrl?: string;
+  tsaRequired?: boolean;
+}
+
+/** The server's own certificate, in a PKCS#12 file. */
+export interface StandaloneKeyFileSeal extends StandaloneSealDetails {
+  p12: Uint8Array;
+  passphrase: string;
+  service?: undefined;
+}
+
+/** The Codevibe seal service instead of a certificate of the server's own. */
+export interface StandaloneServiceSeal extends StandaloneSealDetails {
+  service: {
+    apiKey: string;
+    /** Default `https://sign.codevibe.in/api`. */
+    url?: string;
+    sealedFor?: string;
+    /** The service's certificate chain, to start without asking the service for it. */
+    certificates?: string[];
+  };
+  p12?: undefined;
+  passphrase?: undefined;
+}
+
+export type StandaloneSeal = StandaloneKeyFileSeal | StandaloneServiceSeal;
+
+/**
+ * The `sealer` of a standalone server. With the seal service this reads the service's
+ * certificate, so it needs the service to answer once, at start-up.
+ */
+export async function standaloneSealer(seal: StandaloneSeal): Promise<SealerOptions> {
+  if (seal.service === undefined) return seal;
+  const { service, ...details } = seal;
+  return codevibeSealer({
+    ...details,
+    apiKey: service.apiKey,
+    ...(service.url ? { serviceUrl: service.url } : {}),
+    ...(service.sealedFor ? { sealedFor: service.sealedFor } : {}),
+    ...(service.certificates ? { certificates: service.certificates } : {}),
+  });
+}
+
 export interface StandaloneConfig {
   databaseUrl: string;
   filesDir: string;
   smtp: { host: string; port: number; secure: boolean; user?: string; pass?: string; from: string };
-  seal: {
-    p12: Uint8Array;
-    passphrase: string;
-    reason?: string;
-    location?: string;
-    tsaUrl?: string;
-    tsaRequired?: boolean;
-  };
+  seal: StandaloneSeal;
   apiKeys: string[];
   publicUrl: string;
   /** How often reminders, expiry and retries run. Default 60 seconds. */
@@ -55,6 +96,8 @@ export async function startSignServer(
   config: StandaloneConfig,
   overrides: Partial<SignServerOptions> = {},
 ): Promise<RunningSignServer> {
+  // Before the database is touched: a seal that cannot be set up stops the start cleanly.
+  const sealer = overrides.sealer ?? (await standaloneSealer(config.seal));
   const store = postgresStore(config.databaseUrl);
   await migrate(store.sql);
   const mailer = smtpMailer({
@@ -73,7 +116,7 @@ export async function startSignServer(
     files: localFileStore(config.filesDir),
     mailer,
     otp: mailOtpSender(mailer),
-    sealer: config.seal,
+    sealer,
     apiKeys: config.apiKeys,
     publicUrl: config.publicUrl,
     effects: 'background',

@@ -13,7 +13,7 @@ import {
   type LeegalityV4Workflow,
 } from '@codevibe_technology/sign-aadhaar';
 import { parseInr, type Paise } from '@/lib/billing/money';
-import type { Plan } from '@/lib/plans';
+import { isPlan, PLANS, type Plan } from '@/lib/plans';
 import {
   leegalityCoordinates,
   leegalityPositionApi,
@@ -111,6 +111,22 @@ export interface BillingConfig {
     markupPaise: Paise;
     /** Credits per pack, smallest first. */
     packs: number[];
+  };
+  seal: {
+    /**
+     * What one seal made through the seal service costs, tax not included. Null while no
+     * price is set on a live install; seal credits cannot be bought then.
+     */
+    pricePaise: Paise | null;
+    /**
+     * True while `pricePaise` is the placeholder below and not a price the operator chose.
+     * Only ever the case off a live install, where no real money moves.
+     */
+    placeholderPrice: boolean;
+    /** Seal credits per pack, smallest first. */
+    packs: number[];
+    /** Plans whose accounts seal without credits. Empty unless the operator names some. */
+    includedPlans: Plan[];
   };
   cloud: {
     pricePaise: Paise;
@@ -338,20 +354,48 @@ function leegality(source: Source, problems: string[]): LeegalityConfig | null {
   };
 }
 
-function packs(source: Source): number[] {
-  const raw = read(source, 'CREDIT_PACKS') ?? '10,50,200';
+function packs(source: Source, name = 'CREDIT_PACKS', fallback = '10,50,200'): number[] {
+  const raw = read(source, name) ?? fallback;
   const sizes = raw.split(',').map((part) => part.trim());
   if (
     sizes.length === 0 ||
     sizes.length > 8 ||
     !sizes.every((size) => /^[1-9]\d{0,4}$/.test(size))
   ) {
-    fail(
-      'CREDIT_PACKS',
-      'must be up to 8 whole numbers separated by commas, for example 10,50,200',
-    );
+    fail(name, 'must be up to 8 whole numbers separated by commas, for example 10,50,200');
   }
   return [...new Set(sizes.map(Number))].sort((a, b) => a - b);
+}
+
+/**
+ * NOT A PRICE. A stand-in for the price of one seal, used only while `SEAL_PRICE_INR` is unset
+ * and the install is not live, so the purchase flow can be tried with test payments. On a
+ * live install (`BILLING_LIVE=true`) nothing is sold until the operator sets `SEAL_PRICE_INR`.
+ */
+export const SEAL_PRICE_PLACEHOLDER_INR = '10';
+
+function sealSettings(source: Source, live: boolean, problems: string[]): BillingConfig['seal'] {
+  const chosen = amount(source, 'SEAL_PRICE_INR', null);
+  if (chosen !== null && chosen < 1) fail('SEAL_PRICE_INR', 'must be above zero');
+  if (chosen === null && live && ['true', '1'].includes(read(source, 'SEAL_SERVICE') ?? '')) {
+    problems.push(
+      'SEAL_PRICE_INR is not set. Seal credits are not sold on a live install until it is.',
+    );
+  }
+  const included = (read(source, 'SEAL_INCLUDED_PLANS') ?? '')
+    .split(',')
+    .map((plan) => plan.trim())
+    .filter(Boolean);
+  const unknown = included.find((plan) => !isPlan(plan));
+  if (unknown !== undefined) {
+    fail('SEAL_INCLUDED_PLANS', `must list plans (${PLANS.join(', ')}) separated by commas`);
+  }
+  return {
+    pricePaise: chosen ?? (live ? null : parseInr(SEAL_PRICE_PLACEHOLDER_INR)),
+    placeholderPrice: chosen === null && !live,
+    packs: packs(source, 'SEAL_CREDIT_PACKS', '100,500,2000'),
+    includedPlans: [...new Set(included)] as Plan[],
+  };
 }
 
 const offersSchema = z
@@ -434,6 +478,7 @@ export function billingConfig(source: Source = process.env): BillingConfig {
       markupPaise: amount(source, 'ESIGN_MARKUP_INR', '10'),
       packs: packs(source),
     },
+    seal: sealSettings(source, live, problems),
     cloud: {
       pricePaise: amount(source, 'CLOUD_PRICE_INR', '999'),
       includedMembers: whole(source, 'CLOUD_INCLUDED_MEMBERS', 25, 1, 100_000),
@@ -554,3 +599,40 @@ export const CREDITS_UNAVAILABLE_MESSAGES: Record<CreditsUnavailable, string> = 
 
 export const sellerStateName = (seller: SellerConfig) =>
   stateByCode(seller.stateCode)?.name ?? seller.stateCode;
+
+export type SealCreditsUnavailable = 'payments_not_configured' | 'price_not_set';
+
+export interface SealCreditsOffer {
+  /** Null when seal credits can be bought now. */
+  unavailable: SealCreditsUnavailable | null;
+  /** Price of one seal before tax; null when no price is set, and nothing is sold then. */
+  pricePaise: Paise | null;
+  packs: number[];
+  gstPercent: number;
+  testMode: boolean;
+  /** The account's plan seals without credits. */
+  included: boolean;
+}
+
+/** Whether seal credits can be bought on this install, and at what price. */
+export function sealCreditsOffer(config: BillingConfig, plan: Plan): SealCreditsOffer {
+  return {
+    unavailable: !paymentsConfigured(config)
+      ? 'payments_not_configured'
+      : config.seal.pricePaise === null
+        ? 'price_not_set'
+        : null,
+    pricePaise: config.seal.pricePaise,
+    packs: config.seal.packs,
+    gstPercent: config.gstPercent,
+    testMode: config.razorpay?.mode === 'test',
+    included: config.seal.includedPlans.includes(plan),
+  };
+}
+
+export const SEAL_CREDITS_UNAVAILABLE_MESSAGES: Record<SealCreditsUnavailable, string> = {
+  payments_not_configured:
+    'Seal credits are not on sale on this server yet. Write to hello@codevibe.in to use the Codevibe seal.',
+  price_not_set:
+    'Seal credits are not on sale on this server yet. Write to hello@codevibe.in to use the Codevibe seal.',
+};

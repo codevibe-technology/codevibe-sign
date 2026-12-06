@@ -1,5 +1,6 @@
 import { SignError } from '@codevibe_technology/sign-core';
-import type { StandaloneConfig } from './node';
+import type { StandaloneConfig, StandaloneServiceSeal } from './node';
+import { SEALED_FOR_MAX, sealServiceBase } from './seal-service';
 
 export interface EnvConfig {
   server: StandaloneConfig;
@@ -81,17 +82,65 @@ export function configFromEnv(env: EnvVars): EnvConfig {
     smtp.pass = smtpPass;
   }
 
-  const p12Base64 = need('SEAL_P12_BASE64').replace(/\s+/g, '');
+  // Either a certificate of this server's own, or the Codevibe seal service: never both, so
+  // there is no second key a seal could quietly fall back to.
+  const serviceKey = env.CODEVIBE_SEAL_API_KEY?.trim() || undefined;
   let p12 = new Uint8Array();
-  if (p12Base64) {
-    if (!/^[A-Za-z0-9+/]+={0,2}$/.test(p12Base64)) {
-      problems.push('SEAL_P12_BASE64 must be base64');
-    } else {
-      p12 = new Uint8Array(Buffer.from(p12Base64, 'base64'));
+  let passphrase: string | undefined;
+  let service: StandaloneServiceSeal['service'] | undefined;
+  if (serviceKey) {
+    if (env.SEAL_P12_BASE64?.trim()) {
+      problems.push(
+        'Set either SEAL_P12_BASE64 (your own certificate) or CODEVIBE_SEAL_API_KEY (the Codevibe seal service), not both',
+      );
     }
+    if (serviceKey.length < MIN_API_KEY_LENGTH || /\s/.test(serviceKey)) {
+      problems.push('CODEVIBE_SEAL_API_KEY must be a Codevibe Sign API key with the seal scope');
+    }
+    const url = env.CODEVIBE_SEAL_URL?.trim() || undefined;
+    if (url) {
+      try {
+        sealServiceBase(url);
+      } catch {
+        problems.push('CODEVIBE_SEAL_URL must be an https:// URL');
+      }
+    }
+    const sealedFor = env.CODEVIBE_SEAL_FOR?.replace(/\s+/g, ' ').trim() || undefined;
+    if (sealedFor && sealedFor.length > SEALED_FOR_MAX) {
+      problems.push(`CODEVIBE_SEAL_FOR must be ${SEALED_FOR_MAX} characters or fewer`);
+    }
+    const bundleRaw = env.CODEVIBE_SEAL_CERTIFICATES_BASE64?.replace(/\s+/g, '');
+    let certificates: string[] | undefined;
+    if (bundleRaw) {
+      const bundle = /^[A-Za-z0-9+/]+={0,2}$/.test(bundleRaw)
+        ? Buffer.from(bundleRaw, 'base64').toString('utf8')
+        : '';
+      certificates =
+        bundle.match(/-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/g) ?? [];
+      if (certificates.length === 0) {
+        problems.push(
+          'CODEVIBE_SEAL_CERTIFICATES_BASE64 must be base64 of the seal certificate in PEM form',
+        );
+      }
+    }
+    service = {
+      apiKey: serviceKey,
+      ...(url ? { url } : {}),
+      ...(sealedFor ? { sealedFor } : {}),
+      ...(certificates && certificates.length > 0 ? { certificates } : {}),
+    };
+  } else {
+    const p12Base64 = need('SEAL_P12_BASE64').replace(/\s+/g, '');
+    if (p12Base64) {
+      if (!/^[A-Za-z0-9+/]+={0,2}$/.test(p12Base64)) {
+        problems.push('SEAL_P12_BASE64 must be base64');
+      } else {
+        p12 = new Uint8Array(Buffer.from(p12Base64, 'base64'));
+      }
+    }
+    passphrase = env.SEAL_P12_PASSPHRASE;
+    if (passphrase === undefined) problems.push('SEAL_P12_PASSPHRASE is required');
   }
-  const passphrase = env.SEAL_P12_PASSPHRASE;
-  if (passphrase === undefined) problems.push('SEAL_P12_PASSPHRASE is required');
 
   const tsaUrl = env.SEAL_TSA_URL?.trim() || undefined;
   if (tsaUrl && !/^https?:\/\/[^\s/]+/i.test(tsaUrl)) {
@@ -138,7 +187,9 @@ export function configFromEnv(env: EnvVars): EnvConfig {
     });
   }
 
-  const seal: StandaloneConfig['seal'] = { p12, passphrase: passphrase ?? '' };
+  const seal: StandaloneConfig['seal'] = service
+    ? { service }
+    : { p12, passphrase: passphrase ?? '' };
   const reason = env.SEAL_REASON?.trim();
   const location = env.SEAL_LOCATION?.trim();
   if (reason) seal.reason = reason;

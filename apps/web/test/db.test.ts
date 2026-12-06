@@ -372,7 +372,12 @@ describe.skipIf(!url)('against PostgreSQL', () => {
       const rows = await sql`select * from app_api_keys where id = ${key.id}`;
       expect(JSON.stringify(rows)).not.toContain(key.key);
 
-      expect(await resolveApiKey(sql, key.key)).toEqual({ id: key.id, workspaceId: a.id });
+      // A key made without scopes is for envelopes, as every key was before scopes existed.
+      expect(await resolveApiKey(sql, key.key)).toEqual({
+        id: key.id,
+        workspaceId: a.id,
+        scopes: ['envelopes'],
+      });
       const altered = `${key.key.slice(0, -1)}${key.key.endsWith('A') ? 'B' : 'A'}`;
       expect(await resolveApiKey(sql, altered)).toBeNull();
       expect(await resolveApiKey(sql, 'Bearer nonsense')).toBeNull();

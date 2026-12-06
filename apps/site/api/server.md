@@ -134,6 +134,26 @@ least once an hour for as long as it takes. A `SignError` the signer throws is a
 follows the usual retries (see Background work). A signature the seal certificate did not make
 is refused before anything is written.
 
+### The Codevibe seal service
+
+`codevibeSealer()` returns such a sealer for the Codevibe seal service, which seals for
+verified organisations that hold no certificate of their own:
+
+```ts
+import { codevibeSealer, createSignServer } from '@codevibe_technology/sign-server';
+
+const sign = createSignServer({
+  // ...
+  sealer: await codevibeSealer({ apiKey: process.env.CODEVIBE_SEAL_API_KEY!, sealedFor: 'Acme' }),
+});
+```
+
+It reads the seal certificate from the service once, at start-up, and sends one digest per
+seal. A service that is down, or that refuses (no credits, not verified), leaves the seal
+pending and retried; the server never seals with another key. With the standalone server set
+`CODEVIBE_SEAL_API_KEY` in place of `SEAL_P12_BASE64`. See
+[Seal with the Codevibe seal service](/guides/codevibe-seal).
+
 ## OpenAPI
 
 The whole HTTP API is described in [`openapi.yaml`](https://github.com/codevibe-technology/codevibe-sign/blob/main/packages/server/openapi.yaml),

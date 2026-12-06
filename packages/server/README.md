@@ -81,6 +81,12 @@ override their variable. Passwords and keys are read from the environment only. 
 or invalid variable is reported at once, by name, and `Ctrl+C` lets running work finish before
 it exits.
 
+No certificate of your own? Set `CODEVIBE_SEAL_API_KEY` in place of `SEAL_P12_BASE64` and the
+server seals through the Codevibe seal service, for verified organisations: only a digest is
+sent, documents stay on your server, and a seal that cannot be made stays pending and is
+retried. See the
+[seal service guide](https://sign.codevibe.in/docs/guides/codevibe-seal?utm_source=github&utm_medium=readme&utm_campaign=sign-server&utm_content=body).
+
 Self-hosting is either this command or the Docker image. To make a development certificate or
 an API key, use the Apache-2.0 tools: `npx codevibe-sign keygen --out seal.p12` and
 `npx codevibe-sign api-key`.

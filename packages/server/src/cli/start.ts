@@ -5,7 +5,8 @@ import { createDevSeal, sealCertificate } from '@codevibe_technology/sign-pdf';
 import { consoleMailer, consoleOtpSender } from '../adapters/mail';
 import { memoryFileStore } from '../adapters/files';
 import { configFromEnv, type EnvVars } from '../env';
-import { listen, startSignServer } from '../node';
+import { listen, startSignServer, type StandaloneSeal } from '../node';
+import { CODEVIBE_SEAL_URL } from '../seal-service';
 import type { SealerOptions } from '../options';
 import { createSignServer } from '../server';
 import { memoryStore } from '../store/memory';
@@ -60,7 +61,11 @@ function healthUrl(host: string, port: number): string {
   return `http://${local.includes(':') ? `[${local}]` : local}:${port}/health`;
 }
 
-function sealLine(sealer: { p12: Uint8Array; passphrase: string; allowWeakKey?: boolean }): string {
+function sealLine(sealer: StandaloneSeal & { allowWeakKey?: boolean }): string {
+  if (sealer.service !== undefined) {
+    const { url, sealedFor } = sealer.service;
+    return `Codevibe seal service (${url ?? CODEVIBE_SEAL_URL})${sealedFor ? `, for ${sealedFor}` : ''}`;
+  }
   const certificate = sealCertificate(sealer);
   const name = certificate.subject.commonName ?? certificate.subject.organization ?? 'unnamed';
   return `${name}, sha256 ${certificate.sha256.slice(0, 16)}...`;
@@ -216,7 +221,8 @@ development only: everything is gone when it stops.
 Without --memory it runs the same service as the Docker image, configured from the same
 environment variables (DATABASE_URL, PUBLIC_URL, API_KEYS, SEAL_P12_BASE64,
 SEAL_P12_PASSPHRASE, SMTP_HOST, SMTP_FROM and the optional ones). Every problem is
-reported at once, by variable name.
+reported at once, by variable name. To seal with the Codevibe seal service instead of a
+certificate of your own, set CODEVIBE_SEAL_API_KEY in place of the two SEAL_P12 variables.
 
 Options (each one overrides its variable)
   -p, --port <n>           PORT (default 3000)

@@ -371,3 +371,83 @@ describe('GET /v1/verify/:sha256', () => {
     }
   });
 });
+
+describe('a server that runs a seal service (sealLog)', () => {
+  const DIGEST = 'd'.repeat(64);
+  const entry = {
+    sealId: 'seal_1',
+    sealedFor: 'Acme Private Limited',
+    sealedAt: '2026-12-05T10:00:00.000Z',
+  };
+
+  /** A file sealed elsewhere with this server's certificate: valid, and no envelope here. */
+  function serviceEngine() {
+    return fakePdfEngine({
+      sealCertificate: () => ({ sha256: CERT }),
+      async verify(): Promise<SealCheck> {
+        return {
+          valid: true,
+          signer: { commonName: 'Test Seal' },
+          signedAt: '2026-12-05T10:00:00.000Z',
+          certificateSha256: CERT,
+          signedDigest: DIGEST,
+        };
+      },
+    });
+  }
+  const elsewhere = new TextEncoder().encode('%PDF-1.7 sealed on another server');
+
+  it('names who an uploaded file was sealed for, from the log', async () => {
+    const asked: string[] = [];
+    const h = harness({
+      pdf: serviceEngine(),
+      sealLog: async (digest) => {
+        asked.push(digest);
+        return digest === DIGEST ? entry : null;
+      },
+    });
+    const res = await h.call('POST', '/v1/verify', { body: upload(elsewhere), auth: false });
+    expect(res.json).toMatchObject({ valid: true, envelope: null, serviceSeal: entry });
+    expect(asked).toEqual([DIGEST]);
+  });
+
+  it('answers for the digest of a seal, though it holds no such file', async () => {
+    const h = harness({
+      pdf: serviceEngine(),
+      sealLog: async (digest) => (digest === DIGEST ? entry : null),
+    });
+    const known = await h.call('GET', `/v1/verify/${DIGEST}`, { auth: false });
+    expect(known.json).toMatchObject({
+      valid: false,
+      reason: 'unknown_document',
+      sha256: DIGEST,
+      serviceSeal: entry,
+    });
+    const unknown = await h.call('GET', `/v1/verify/${'e'.repeat(64)}`, { auth: false });
+    expect(unknown.json).toMatchObject({ valid: false, reason: 'unknown_document' });
+    expect(unknown.json).not.toHaveProperty('serviceSeal');
+  });
+
+  it('leaves the answer as it was without a log, or when the log fails', async () => {
+    const plain = harness({ pdf: serviceEngine() });
+    const res = await plain.call('POST', '/v1/verify', { body: upload(elsewhere), auth: false });
+    expect(res.json).toMatchObject({ valid: true });
+    expect(res.json).not.toHaveProperty('serviceSeal');
+
+    const failing = harness({
+      pdf: serviceEngine(),
+      sealLog: async () => {
+        throw new Error('database is away');
+      },
+    });
+    const still = await failing.call('POST', '/v1/verify', {
+      body: upload(elsewhere),
+      auth: false,
+    });
+    expect(still.json).toMatchObject({ valid: true });
+    expect(still.json).not.toHaveProperty('serviceSeal');
+    expect(failing.logs).toContainEqual(
+      expect.objectContaining({ level: 'warn', message: 'seal log lookup failed' }),
+    );
+  });
+});

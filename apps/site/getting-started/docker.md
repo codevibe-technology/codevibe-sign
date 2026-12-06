@@ -169,6 +169,10 @@ SMTP_FROM=Sign <sign@example.com>
 
 To turn a `.p12` file into the base64 value: `base64 -i seal.p12 | tr -d '\n'`.
 
+No certificate of your own? Set `CODEVIBE_SEAL_API_KEY` in place of `SEAL_P12_BASE64` and
+`SEAL_P12_PASSPHRASE`, and the server seals through the Codevibe seal service: see
+[Seal with the Codevibe seal service](/guides/codevibe-seal). Set one or the other, not both.
+
 ### Operating it
 
 - Back up the PostgreSQL database and the files volume together. The audit log lives in the

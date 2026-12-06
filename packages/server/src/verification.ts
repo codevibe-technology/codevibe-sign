@@ -75,6 +75,18 @@ export interface EarlierSignature {
   signedAt: string | null;
 }
 
+/**
+ * A seal made through a seal service this server runs for other servers: who it was sealed
+ * for and when, from the service's log. The log holds no document, only the digest the seal
+ * was made over.
+ */
+export interface ServiceSeal {
+  sealId: string;
+  /** The organisation the file was sealed for. */
+  sealedFor: string;
+  sealedAt: string;
+}
+
 export interface PublicVerification {
   /** The file is exactly what this server sealed, unchanged since. */
   valid: boolean;
@@ -97,6 +109,13 @@ export interface PublicVerification {
   earlierSignatures: EarlierSignature[];
   /** Present only for a valid file whose envelope this server still holds. */
   envelope: VerifiedEnvelope | null;
+  /**
+   * Only on a server that runs a seal service (`sealLog`), and only when the seal is in its
+   * log: the file was sealed through the service, for `sealedFor`. With `GET
+   * /v1/verify/:sha256` the hash may also be the digest a seal was made over; the answer is
+   * then `unknown_document`, because the server holds no such file, with this set.
+   */
+  serviceSeal?: ServiceSeal;
 }
 
 const ORDER = [
@@ -153,6 +172,21 @@ export const earlier = (signature: SignatureSummary): EarlierSignature => ({
   issuerCommonName: signature.issuer?.commonName ?? null,
   signedAt: signature.signedAt ?? null,
 });
+
+/** The entry of the seal service's log for this digest, when this server keeps one. */
+async function serviceSealOf(rt: Runtime, digest: string | undefined) {
+  if (!rt.sealLog || !digest) return {};
+  try {
+    const entry = await rt.sealLog(digest);
+    return entry ? { serviceSeal: entry } : {};
+  } catch (err) {
+    // The file's own check stands without the log; the lookup is extra.
+    rt.logger.warn('seal log lookup failed', {
+      error: err instanceof Error ? err.message : String(err),
+    });
+    return {};
+  }
+}
 
 /** What the audit trail says about how the file with this hash was sealed. */
 async function sealRecord(rt: Runtime, sha256: string) {
@@ -272,12 +306,17 @@ export async function verifySealedPdf(rt: Runtime, bytes: Uint8Array): Promise<P
     const reason = REASONS.has(check.reason ?? '') ? (check.reason as VerificationFailure) : null;
     return result(sha256, reason ?? 'signature_invalid', check);
   }
-  return { ...result(sha256, null, check), envelope: await envelopeOf(rt, sha256) };
+  return {
+    ...result(sha256, null, check),
+    envelope: await envelopeOf(rt, sha256),
+    ...(await serviceSealOf(rt, check.signedDigest)),
+  };
 }
 
 /**
  * The same answer for the sealed file with this SHA-256, read from the server's own storage.
- * A hash this server never sealed answers `unknown_document`.
+ * A hash this server never sealed answers `unknown_document`; with a seal service, the hash
+ * may be the digest of a seal made for another server, and the answer then names it.
  */
 export async function verifySealedHash(rt: Runtime, hash: string): Promise<PublicVerification> {
   const sha256 = hash.toLowerCase();
@@ -288,6 +327,10 @@ export async function verifySealedHash(rt: Runtime, hash: string): Promise<Publi
   }
   const ref = await rt.store.findSealed?.(sha256);
   const bytes = ref ? await rt.files.get(sealedFileKey(ref.envelopeId, ref.documentId)) : null;
-  if (!bytes || sha256Hex(bytes) !== sha256) return result(sha256, 'unknown_document');
+  if (!bytes || sha256Hex(bytes) !== sha256) {
+    // Not a file kept here. It may still be the digest of a seal made through the seal
+    // service, for a file that never came to this server.
+    return { ...result(sha256, 'unknown_document'), ...(await serviceSealOf(rt, sha256)) };
+  }
   return verifySealedPdf(rt, bytes);
 }

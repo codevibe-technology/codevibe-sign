@@ -13,6 +13,7 @@
     "start": "next start",
     "db:migrate": "tsx scripts/migrate.ts",
     "plan:set": "tsx scripts/plan-set.ts",
+    "seal:admin": "tsx scripts/seal-admin.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit -p .",
     "dev:seal": "tsx scripts/dev-seal.ts",

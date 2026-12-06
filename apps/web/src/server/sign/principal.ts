@@ -7,8 +7,13 @@ export const WORKSPACE_HEADER = 'x-workspace';
 
 export interface PrincipalDeps {
   appUrl: string;
-  /** The live key's id and workspace, or null. */
-  resolveApiKey: (key: string) => Promise<{ id: string; workspaceId: string } | null>;
+  /**
+   * The live key's id and workspace, or null. `scopes` says what it may be used for; a key
+   * without the list may use the envelope API, as every key could before scopes existed.
+   */
+  resolveApiKey: (
+    key: string,
+  ) => Promise<{ id: string; workspaceId: string; scopes?: readonly string[] } | null>;
   /** The signed-in user behind the request's session cookie, or null. */
   sessionUser: (
     headers: Headers,
@@ -55,6 +60,12 @@ export function createAuthenticate(deps: PrincipalDeps) {
     if (bearer) {
       const key = await deps.resolveApiKey(bearer);
       if (!key) throw new HttpError('UNAUTHORIZED', 'The API key is not valid or was revoked');
+      if (key.scopes && !key.scopes.includes('envelopes')) {
+        throw new HttpError(
+          'FORBIDDEN',
+          'This API key is for the seal service only. Create a key for envelopes and templates in Settings, API keys.',
+        );
+      }
       return { id: key.id, workspaceId: key.workspaceId };
     }
 

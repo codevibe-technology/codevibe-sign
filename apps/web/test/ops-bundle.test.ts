@@ -44,6 +44,13 @@ describe('the operator commands bundled for the Docker image', () => {
     expect(output).not.toContain('Client Component');
   });
 
+  it('runs seal-admin under plain node and prints its usage without arguments', () => {
+    const { status, output } = run('seal-admin.mjs');
+    expect(status).toBe(1);
+    expect(output).toContain('node ops/seal-admin.mjs approve <account>');
+    expect(output).not.toContain('Client Component');
+  });
+
   it('runs migrate under plain node and asks for the database', () => {
     const { status, output } = run('migrate.mjs');
     expect(status).toBe(1);

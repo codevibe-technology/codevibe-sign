@@ -30,6 +30,12 @@ export interface SealVerification {
    * checked.
    */
   timestampedAt?: string;
+  /**
+   * SHA-256 of the bytes the signature value was made over (the DER signed attributes),
+   * lowercase hex: the digest a remote signer was asked to sign. Only for an intact signature
+   * with signed attributes; it names one signature of one file and nothing in the file.
+   */
+  signedDigest?: string;
 }
 
 /** One signature of a file that may carry several; see `verifySignatures`. */
@@ -331,6 +337,8 @@ interface SignatureCheck {
   signedAt?: string;
   signerCertificateDer?: string;
   certificates: forge.pki.Certificate[];
+  /** SHA-256 (hex) of the signed attributes the signature value covers, when it is intact. */
+  signedDigest?: string;
 }
 
 /** Checks the CMS signature against the signed bytes. Any parse problem means "not valid". */
@@ -396,7 +404,16 @@ function checkSignature(signedContent: Buffer, cmsBinary: string): SignatureChec
 
   const verified = publicKeyVerifies(signerCertificateDer, parsed, digest.node, signedBytes);
   const timestampedAt = verified ? timestampOf(parsed) : undefined;
-  return { ...invalid, valid: verified, ...(timestampedAt ? { timestampedAt } : {}) };
+  const signedDigest =
+    verified && parsed.signedAttributes
+      ? createHash('sha256').update(signedBytes).digest('hex')
+      : undefined;
+  return {
+    ...invalid,
+    valid: verified,
+    ...(timestampedAt ? { timestampedAt } : {}),
+    ...(signedDigest ? { signedDigest } : {}),
+  };
 }
 
 /** What examining one signature learns, beyond the public result. */
@@ -591,6 +608,7 @@ function examineField(
       ...(check.signer ? { signer: check.signer } : {}),
       ...(signedAt ? { signedAt } : {}),
       ...(check.timestampedAt ? { timestampedAt: check.timestampedAt } : {}),
+      ...(check.signedDigest ? { signedDigest: check.signedDigest } : {}),
     },
     ...(check.signerCertificateDer ? { signerCertificateDer: check.signerCertificateDer } : {}),
     ...(check.issuer ? { issuer: check.issuer } : {}),

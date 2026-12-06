@@ -53,6 +53,8 @@ export interface PublicOutcome {
   earlier?: EarlierSignatureRow[];
   fileName: string;
   evidence: PublicEvidence | null;
+  /** The file was sealed on another server through the Codevibe seal service. */
+  serviceSeal?: { sealedFor: string; sealedAt: string; line: string } | null;
 }
 
 const ROLE_LABELS: Record<RecipientRole, string> = {
@@ -167,14 +169,16 @@ function Result({ outcome }: { outcome: PublicOutcome }) {
             >
               {!outcome.valid
                 ? 'Not verified'
-                : known
+                : known || outcome.serviceSeal
                   ? 'Seal is valid'
                   : 'Seal is valid, no record here'}
             </p>
-            <p className="text-sm text-ink">
-              {outcome.valid && !outcome.evidence
-                ? 'The seal is intact and was made by this site, but no envelope with this exact file was found. It may have been sealed by an earlier install or a copy of the database that is gone.'
-                : outcome.summary}
+            <p className="text-sm text-ink" data-testid="verify-summary">
+              {outcome.valid && outcome.serviceSeal
+                ? `${outcome.serviceSeal.line}. The seal is intact and the file is unchanged since. It was sealed on that organisation's own server through the Codevibe seal service, so its signers and audit trail are kept there, not here.`
+                : outcome.valid && !outcome.evidence
+                  ? 'The seal is intact and was made by this site, but no envelope with this exact file was found. It may have been sealed by an earlier install or a copy of the database that is gone.'
+                  : outcome.summary}
             </p>
           </div>
         </div>
@@ -197,6 +201,12 @@ function Result({ outcome }: { outcome: PublicOutcome }) {
             <>
               <dt className="text-muted">Sealed by</dt>
               <dd>{outcome.signer}</dd>
+            </>
+          ) : null}
+          {outcome.valid && outcome.serviceSeal ? (
+            <>
+              <dt className="text-muted">Sealed for</dt>
+              <dd className="min-w-0 break-words">{outcome.serviceSeal.sealedFor}</dd>
             </>
           ) : null}
           {outcome.signedAt ? (
