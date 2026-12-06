@@ -1,7 +1,7 @@
 import 'server-only';
 import type postgres from 'postgres';
 import {
-  nameProblem,
+  sentNameProblem,
   normalName,
   SEAL_VERIFICATION_STATUSES,
   type SealVerificationStatus,
@@ -263,9 +263,7 @@ export async function setSealInternal(
   const decidedBy = cleanActor(input.decidedBy);
   const name = normalName(input.name ?? '');
   if (name.length > 160) throw new SealAdminError('invalid', 'Keep the name under 160 characters.');
-  const problem = (input.name ?? '').includes('\uFEFF')
-    ? 'The name holds an invisible character, U+FEFF. Remove it and type the name as plain text.'
-    : nameProblem(name);
+  const problem = sentNameProblem(input.name ?? '');
   if (problem) throw new SealAdminError('invalid', problem);
   return sql.begin(async (tx) => {
     const accountId = await findSealTarget(tx, input.target);

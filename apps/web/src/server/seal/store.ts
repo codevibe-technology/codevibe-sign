@@ -146,14 +146,18 @@ export function postgresSealStore(sql: postgres.Sql): SealStore {
     },
 
     async findBySignedDigest(signedDigest) {
-      const [row] = await sql<{ id: string; sealed_for: string; logged_at: Date }[]>`
-        select id, sealed_for, logged_at from app_seal_log
-        where digest = ${signedDigest} and signed_attributes is not null`;
+      const [row] = await sql<
+        { id: string; sealed_for: string; logged_at: Date; verified_name: string | null }[]
+      >`
+        select l.id, l.sealed_for, l.logged_at, a.organisation_name as verified_name
+        from app_seal_log l left join app_seal_accounts a on a.account_id = l.account_id
+        where l.digest = ${signedDigest} and l.signed_attributes is not null`;
       return row
         ? {
             sealId: row.id,
             sealedFor: row.sealed_for,
             sealedAt: row.logged_at.toISOString(),
+            verifiedName: row.verified_name,
           }
         : null;
     },

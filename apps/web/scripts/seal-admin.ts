@@ -60,29 +60,32 @@ try {
     const accounts = await listSealAccounts(sql, { status: target ?? null });
     if (accounts.length === 0) say('No accounts.');
     for (const a of accounts) {
-      say(
-        [
-          a.accountId,
-          a.internal ? 'internal' : a.status,
-          a.organisationName,
-          `${a.taxIdKind.toUpperCase()} ${a.taxId}`,
-          `${a.contactName} <${a.contactEmail}>`,
-          `owner ${a.owner ?? 'none'}`,
-          `plan ${a.plan}`,
-          `credits ${a.credits}`,
-          `seals ${a.seals} (${a.seals30Days} in 30 days)`,
-          `sent ${a.submittedAt.slice(0, 10)}`,
-        ].join(' | '),
-      );
-      // A name that mixes alphabets can read as another one. The check refuses new ones;
-      // this shows one stored before, with every character spelled out.
-      for (const [field, value] of [
-        ['organisation name', a.organisationName],
-        ['contact name', a.contactName],
+      // One field to a line. Nothing a user typed can then pass for another field or another
+      // account: a line break never survives the output, and a separator has no meaning.
+      say(`${a.accountId}  ${a.internal ? 'internal' : a.status}`);
+      for (const [label, value] of [
+        ['organisation', a.organisationName],
+        ['tax id', `${a.taxIdKind.toUpperCase()} ${a.taxId}`],
+        ['contact', a.contactName],
+        ['contact email', a.contactEmail],
+        ['owner', a.owner ?? 'none'],
+        ['plan', a.plan],
+        ['credits', a.credits],
+        ['seals', `${a.seals} (${a.seals30Days} in 30 days)`],
+        ['sent', a.submittedAt.slice(0, 10)],
       ] as const) {
-        for (const mixed of mixedScriptWords(value)) {
+        say(`  ${`${label}:`.padEnd(15)}${value}`);
+      }
+      // A letter that is not a plain English one, in a name that is not in an Indian script,
+      // can be one that only looks like it. New names with letters of other alphabets are
+      // refused; this spells out every such word of a stored name for the reviewer.
+      for (const [field, value] of [
+        ['organisation', a.organisationName],
+        ['contact', a.contactName],
+      ] as const) {
+        for (const word of mixedScriptWords(value)) {
           say(
-            `  WARNING mixed scripts in the ${field}: "${mixed.word}" mixes Latin with ${mixed.script} letters (${mixed.codePoints})`,
+            `  WARNING mixed scripts in the ${field}: "${word.word}" holds letters that are not plain English ones (${word.codePoints})`,
           );
         }
       }

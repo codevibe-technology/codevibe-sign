@@ -1,8 +1,8 @@
 import { z } from 'zod';
 import { gstinProblem } from './billing/gst';
-import { nameProblem, normalName } from './printable-name';
+import { normalName, sentNameProblem } from './printable-name';
 
-export { nameProblem, normalName, printableName } from './printable-name';
+export { nameProblem, normalName, printableName, sentNameProblem } from './printable-name';
 
 /**
  * The Codevibe seal service as the browser and the server both see it: the scopes an API key
@@ -57,25 +57,28 @@ const line = (max: number) =>
     .transform(normalName)
     .pipe(z.string().max(max, `Keep this under ${max} characters`));
 
-/** A name that is printed for others to read; the message names the character refused. */
-const printed = (schema: z.ZodString) =>
-  schema.superRefine((value, ctx) => {
-    const problem = nameProblem(value);
-    if (problem) ctx.addIssue({ code: 'custom', message: problem });
-  });
+/**
+ * A name that is printed for others to read, stored in the same one form. It is checked as
+ * it was sent, before it is cleaned, and the message names the character refused.
+ */
+const printedName = (max: number, missing: string) =>
+  z
+    .string()
+    .superRefine((value, ctx) => {
+      const problem = sentNameProblem(value);
+      if (problem) ctx.addIssue({ code: 'custom', message: problem });
+    })
+    .pipe(line(max))
+    .pipe(z.string().min(2, missing));
 
 export const sealVerificationShape = {
-  organisationName: line(160).pipe(
-    printed(z.string().min(2, 'Enter the registered name of the organisation')),
-  ),
+  organisationName: printedName(160, 'Enter the registered name of the organisation'),
   taxIdKind: z.enum(TAX_ID_KINDS, { error: 'Choose GSTIN or PAN' }),
   taxId: z
     .string()
     .transform((value) => value.replace(/\s+/g, '').toUpperCase())
     .pipe(z.string().min(1, 'Enter the GSTIN or the PAN of the organisation').max(15)),
-  contactName: line(120).pipe(
-    printed(z.string().min(2, 'Enter the name of the person we can ask about this request')),
-  ),
+  contactName: printedName(120, 'Enter the name of the person we can ask about this request'),
   contactEmail: z
     .string()
     .trim()

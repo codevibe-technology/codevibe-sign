@@ -217,31 +217,45 @@ describe('the operator commands bundled for the Docker image', () => {
         // name whose "a" is Cyrillic.
         await db`insert into app_seal_accounts (account_id, status, organisation_name,
             tax_id_kind, tax_id, contact_name, contact_email, decision_note)
-          values (${ws.accountId}, 'pending', ${'State B\u0430nk\u202E of India'}, 'pan',
-            'AANCC6406C', ${'Asha\u001B[2J\u001B[1;1Hacct_fake | approved\r\nRao\u0007'},
+          values (${ws.accountId}, 'pending',
+            ${'State B\u0430nk\u202E of India | approved | Victim Bank\r\nacct_fake  approved'},
+            'pan', 'AANCC6406C',
+            ${'Asha\u001B[2J\u001B[1;1H\u0007 \u091F\u093E\u200C\u091F\u093E\u3164\uFE0F Rao'},
             ${'asha\u009B31m@example.com'}, ${'note\u001B]0;title\u0007'})`;
 
         const listed = run('seal-admin.mjs', ['list'], { DATABASE_URL: url.href });
         expect(listed.status).toBe(0);
         // No escape, no bell, no carriage return, no direction override reaches the terminal.
         expect(driving(listed.output)).toEqual([]);
-        // One account is one line, with the warning under it: no line was forged.
+        // One field to a line. A separator or a line break typed into a name makes no new
+        // field and no new account: the account line is the only one that is not indented.
         const lines = listed.output.trimEnd().split('\n');
-        expect(lines).toHaveLength(2);
-        expect(lines[0]).toContain(`${ws.accountId} | pending | State B\u0430nk of India`);
-        expect(lines[0]).toContain('Asha[2J[1;1Hacct_fake | approvedRao <asha31m@example.com>');
-        expect(lines[0]).toContain('owner own[31mer@example.com');
-        expect(lines[1]).toBe(
-          '  WARNING mixed scripts in the organisation name: "B\u0430nk" mixes Latin with Cyrillic letters (B U+0042, \u0430 U+0430, n U+006E, k U+006B)',
-        );
+        expect(lines.filter((line) => !line.startsWith('  '))).toEqual([
+          `${ws.accountId}  pending`,
+        ]);
+        expect(lines.slice(1, 10)).toEqual([
+          '  organisation:  State B\u0430nk of India | approved | Victim Bankacct_fake  approved',
+          '  tax id:        PAN AANCC6406C',
+          // A joiner, a blank letter and a variation selector are shown, not printed.
+          '  contact:       Asha[2J[1;1H \u091F\u093E<ZWNJ>\u091F\u093E<U+3164><U+FE0F> Rao',
+          '  contact email: asha31m@example.com',
+          '  owner:         own[31mer@example.com',
+          '  plan:          free',
+          '  credits:       0',
+          '  seals:         0 (0 in 30 days)',
+          expect.stringMatching(/^ {2}sent: {10}\d{4}-\d{2}-\d{2}$/),
+        ]);
+        // Each word with a letter that is not a plain English or Indian one, spelled out.
+        expect(lines.slice(10)).toEqual([
+          '  WARNING mixed scripts in the organisation: "B\u0430nk" holds letters that are not plain English ones (B U+0042, \u0430 U+0430, n U+006E, k U+006B)',
+          '  WARNING mixed scripts in the contact: "\u091F\u093E<U+3164><U+FE0F>" holds letters that are not plain English ones (\u091F U+091F, \u093E U+093E, <U+3164> U+3164, <U+FE0F> U+FE0F)',
+        ]);
 
         // What the operator types is checked like every other name, and the refusal that
         // quotes it is printed safely too.
-        const named = run(
-          'seal-admin.mjs',
-          ['internal', ws.accountId, 'on', 'Hrvib\u0435\u001B[2J'],
-          { DATABASE_URL: url.href },
-        );
+        const named = run('seal-admin.mjs', ['internal', ws.accountId, 'on', 'Hrvibe\u001B[2J'], {
+          DATABASE_URL: url.href,
+        });
         expect(named.status).toBe(1);
         expect(named.output).toContain('U+001B');
         expect(driving(named.output)).toEqual([]);
