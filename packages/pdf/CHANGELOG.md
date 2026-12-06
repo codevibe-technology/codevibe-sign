@@ -1,5 +1,12 @@
 # @codevibe_technology/sign-pdf
 
+## 0.5.1
+
+### Patch Changes
+
+- f19c125: Update dependencies: `@signpdf/signpdf` and `@signpdf/utils` 4.1.0 in `sign-pdf`, and nodemailer 10.6.3 in `sign-server`. The public API does not change.
+- @codevibe_technology/sign-core@0.5.1
+
 ## 0.5.0
 
 ### Minor Changes
