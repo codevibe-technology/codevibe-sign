@@ -97,12 +97,35 @@ describe('the operator commands bundled for the Docker image', () => {
     expect(first[0]!.pem.trim()).toBe(seal.certificatePem.trim());
     const line = made.output.split('\n').find((text) => text.startsWith('[{"pem"'));
     expect(JSON.parse(line!)).toEqual(first);
-    expect(made.output).toContain('Set it to the time of the swap');
+    // The instruction about "until" is the last thing printed, set apart.
+    const tail = made.output.trimEnd().split('\n').slice(-12).join('\n');
+    expect(tail).toContain('BEFORE YOU SWAP THE FILES: set "until" to the time of the swap.');
+    expect(tail).toContain(`"until": "${first[0]!.until}"`);
+    expect(made.output.trimEnd().endsWith('='.repeat(76))).toBe(true);
 
     // Nothing is overwritten on a second run.
     const again = run('seal-reissue.mjs', [source], { SEAL_PASSPHRASE: seal.passphrase });
     expect(again.status).toBe(1);
     expect(again.output).toContain('already exists');
+  });
+
+  it('leaves nothing behind when the new seal file cannot be written', async () => {
+    const { createDevSeal } = await import('@codevibe_technology/sign-pdf');
+    const { mkdirSync, readdirSync, symlinkSync, writeFileSync } = await import('node:fs');
+    const dir = join(out, 'failed-reissue');
+    mkdirSync(dir);
+    const seal = createDevSeal({ commonName: 'Codevibe Sign', passphrase: 'third passphrase' });
+    const source = join(dir, 'seal.p12');
+    writeFileSync(source, seal.p12);
+    // A link to nowhere where the new file would go: it is not seen as an existing file, and
+    // writing to it fails. The list is written first, so it has to be taken away again.
+    const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+    symlinkSync(join(dir, 'nowhere', 'file'), join(dir, `seal.reissued-${stamp}.p12`));
+    const failed = run('seal-reissue.mjs', [source], { SEAL_PASSPHRASE: seal.passphrase });
+    expect(failed.status).toBe(1);
+    expect(failed.output).toContain('Nothing was written');
+    expect(failed.output).not.toContain('BEFORE YOU SWAP');
+    expect(readdirSync(dir).filter((name) => name.includes('previous'))).toEqual([]);
   });
 
   it('keeps every earlier previous certificate when the seal is reissued again', async () => {

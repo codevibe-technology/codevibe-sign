@@ -1,5 +1,13 @@
 import { X509Certificate, createHash } from 'node:crypto';
-import { chmodSync, chownSync, existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  chownSync,
+  existsSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { reissueSealCertificate } from '@codevibe_technology/sign-pdf';
 
@@ -132,8 +140,28 @@ try {
     days,
     now,
   });
-  // Created for its owner only, and never over an existing file.
-  writeFileSync(target, made.p12, { mode: 0o400, flag: 'wx' });
+  // Every entry the install has now is kept as it is; the certificate being replaced is
+  // added once, at the end.
+  const replaced = { pem: made.previous.pem.trim(), until: now.toISOString() };
+  const merged = [
+    ...current.entries.filter((entry) => fingerprint(entry.pem) !== made.previous.sha256),
+    replaced,
+  ];
+  const list = JSON.stringify(merged);
+  // The list first: if it cannot be written, no new seal file is left behind without the
+  // list that keeps the old certificate trusted. Never over an existing file.
+  writeFileSync(listTarget, `${list}\n`, { mode: 0o444, flag: 'wx' });
+  try {
+    // Created for its owner only, and never over an existing file.
+    writeFileSync(target, made.p12, { mode: 0o400, flag: 'wx' });
+  } catch (err) {
+    // Nothing of a run that failed stays: the list this run wrote is taken away again.
+    rmSync(listTarget, { force: true });
+    throw new Error(
+      `Could not write ${target}: ${err instanceof Error ? err.message : String(err)}. Nothing was written.`,
+      { cause: err },
+    );
+  }
   try {
     // The same owner as the current file, so the app can read it once it is swapped in.
     const { uid, gid } = statSync(source);
@@ -144,15 +172,6 @@ try {
       `Could not give ${target} the owner of ${source}. Set it by hand before the swap.`,
     );
   }
-  // Every entry the install has now is kept as it is; the certificate being replaced is
-  // added once, at the end.
-  const replaced = { pem: made.previous.pem.trim(), until: now.toISOString() };
-  const merged = [
-    ...current.entries.filter((entry) => fingerprint(entry.pem) !== made.previous.sha256),
-    replaced,
-  ];
-  const list = JSON.stringify(merged);
-  writeFileSync(listTarget, `${list}\n`, { mode: 0o444, flag: 'wx' });
   console.log(`New seal file:        ${target}`);
   console.log(`Valid until:          ${made.notAfter.toISOString().slice(0, 10)}`);
   console.log(`New SHA-256:          ${made.sha256}`);
@@ -166,12 +185,23 @@ try {
       ? `The previous list holds the ${current.entries.length} ${current.entries.length === 1 ? 'entry' : 'entries'} of ${current.path} and the certificate being replaced: ${merged.length} in all.`
       : 'There was no list of previous certificates; the new one holds the certificate being replaced.',
   );
-  console.log(
-    `The "until" of the last entry is the time of this run (${replaced.until}). Set it to the time of the swap when you swap the files.`,
-  );
   console.log('The full list, as written:');
   console.log('');
   console.log(list);
+  console.log('');
+  // Last and set apart, so it is what the operator reads before the swap.
+  const bar = '='.repeat(76);
+  console.log(bar);
+  console.log('BEFORE YOU SWAP THE FILES: set "until" to the time of the swap.');
+  console.log('');
+  console.log(`  File:   ${listTarget}`);
+  console.log('  Entry:  the last one in the list');
+  console.log(`  Now:    "until": "${replaced.until}"  (the time of this run)`);
+  console.log('  Set:    "until": "<the time you swap the files, as an ISO time in UTC>"');
+  console.log('');
+  console.log('"until" is the time the old certificate was last used. If it is earlier than');
+  console.log('the swap, files sealed between this run and the swap are dated after it.');
+  console.log(bar);
 } catch (err) {
   fail(err instanceof Error ? err.message : String(err));
 }

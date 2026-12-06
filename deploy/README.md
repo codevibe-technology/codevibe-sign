@@ -698,7 +698,10 @@ with `PLAN_MODE=hosted`.
 
    Then create an API key with the **Codevibe seal** scope in that account's workspace and
    give it to the product. Only the owner of an account can create a key with that scope, and
-   such keys are revoked when a workspace moves to another account. Every seal is for the
+   such keys are revoked when a workspace moves to another account. The upgrade to this
+   release revokes, once, every key with that scope that somebody other than the owner of
+   its account created, and writes `api_key.seal_revoked` to the audit log for each: have
+   the owner create a new key if a product stops sealing with `401` after the upgrade. Every seal is for the
    verified name of the account: the verify page reads "Sealed by Codevibe for <name sealed
    for> on <date>" and never shows text a caller sent. Only an internal account may name the
    customer it seals for (`sealedFor`); that name is kept in the seal log for your records
@@ -759,17 +762,21 @@ It also writes `secrets/seal.previous-<date>.json`, the list of previous certifi
 trust after the swap, and prints it in full. If the install already has such a list
 (`SEAL_PREVIOUS_CERTIFICATES_PATH`, or name a file with `--previous <file>`), the new list
 holds every entry of it and the certificate being replaced; the command stops if it cannot
-read a list that is set, so no earlier certificate is dropped by accident. It never writes
-over a file and changes nothing else: the app keeps sealing with the current file and
+read a list that is set, so no earlier certificate is dropped by accident. It writes the list before the new seal file, and takes the list away again if the seal file
+cannot be written, so a failed run leaves nothing behind. It never writes over a file and
+changes nothing else: the app keeps sealing with the current file and
 trusting the current list until you swap them.
 
 To switch over:
 
-1. Put the new list in place. Open `secrets/seal.previous-<date>.json` and set the `until`
-   of its last entry to the time of the swap, now, as an ISO time such as
-   `2026-12-06T10:30:00.000Z`. The command wrote the time it ran, which is only right if you
-   swap straight away; `until` is the time the old certificate was last used. Leave the
-   other entries as they are. If the install has no list yet, save the file as
+> **Set `until` to the time of the swap.** Before you swap the files, open
+> `secrets/seal.previous-<date>.json` and change the `until` of its last entry to the time
+> you swap, as an ISO time in UTC such as `2026-12-06T10:30:00.000Z`. The command wrote the
+> time it ran, which is right only if you swap straight away. `until` is the time the old
+> certificate was last used; the command prints this reminder last.
+
+1. Put the new list in place. Set the `until` of its last entry to the time of the swap, as
+   the note above says, and leave the other entries as they are. If the install has no list yet, save the file as
    `secrets/seal-previous.json`, mount it in `compose.yml`
    (`./secrets/seal-previous.json:/run/secrets/seal-previous.json:ro`) and set
    `SEAL_PREVIOUS_CERTIFICATES_PATH=/run/secrets/seal-previous.json`. If it has one, keep a

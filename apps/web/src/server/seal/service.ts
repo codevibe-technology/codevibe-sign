@@ -9,7 +9,7 @@ import {
   type ServiceSeal,
 } from '@codevibe_technology/sign-server';
 import type { Plan } from '@/lib/plans';
-import type { SealVerificationStatus } from '@/lib/seal-service';
+import { printableName, type SealVerificationStatus } from '@/lib/seal-service';
 
 /**
  * The Codevibe seal service: `POST /v1/seal/sign`, `GET /v1/seal/certificates` and the seal
@@ -271,10 +271,10 @@ export function parseSealRequest(contentType: string | null, body: string | null
     if (clean.length > SEALED_FOR_MAX) {
       throw bad(`sealedFor must be ${SEALED_FOR_MAX} characters or fewer.`);
     }
-    // Control characters, and format characters such as direction overrides and zero-width
-    // marks, which can make a printed name read as something else. Format characters are
-    // looked for in what was sent: trimming takes a byte order mark for white space.
-    if (/\p{Cc}/u.test(clean) || /\p{Cf}/u.test(input.sealedFor)) {
+    // Control characters, format characters such as direction overrides and zero-width
+    // marks, and letters that draw nothing: they can make a name read as something else.
+    // Looked for in what was sent too: trimming takes a byte order mark for white space.
+    if (!printableName(clean) || /\p{Cf}/u.test(input.sealedFor)) {
       throw bad(
         'sealedFor must not hold control or invisible formatting characters. Send the name as plain text.',
       );
@@ -377,6 +377,14 @@ export function createSealService(deps: SealServiceDeps) {
       throw new Refusal(
         'not_verified',
         `This account has no verified organisation name to seal for. Send the organisation details in ${where} and wait for approval.`,
+      );
+    }
+    // A name stored before names were checked for invisible characters is checked here, so
+    // it is never printed on the verify page as it is.
+    if (!printableName(verified)) {
+      throw new Refusal(
+        'not_verified',
+        'The verified organisation name of this account holds characters that cannot be printed. Write to hello@codevibe.in to have the name corrected.',
       );
     }
     if (asked === null || sameName(asked, verified)) {

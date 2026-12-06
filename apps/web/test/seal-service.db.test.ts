@@ -216,7 +216,7 @@ describe.skipIf(!url)('the seal service against PostgreSQL', () => {
     admin = postgres(url!, { max: 1, onnotice: () => {} });
     await admin.unsafe(`create schema ${schema}`);
     sql = postgres(url!, { max: 12, onnotice: () => {}, connection: { search_path: schema } });
-    expect(await migrateAll(sql)).toContain('app/0026_seal_service_attributes');
+    expect(await migrateAll(sql)).toContain('app/0027_seal_service_repair');
   });
 
   beforeEach(() => {
@@ -698,6 +698,84 @@ describe.skipIf(!url)('the seal service against PostgreSQL', () => {
         }),
       ).rejects.toMatchObject({ code: 'FORBIDDEN' });
     });
+    it('lets no seal key made while a transfer is being accepted outlive it', async () => {
+      // The attack: the old owner creates seal keys at the very moment the recipient accepts.
+      // A key whose owner check ran before the workspace moved, and whose insert landed after
+      // the transfer revoked the seal keys, would stay live in the new owner's account.
+      const hosted = { mode: 'hosted' as const, freeOverrides: {} };
+      for (let round = 0; round < 5; round += 1) {
+        const attacker = await approved(1);
+        const victimUser = await member(attacker.id, 'member', 'Victim');
+        const victimWs = await createWorkspace(
+          sql,
+          { name: 'Victim Bank', userId: victimUser.id, plan: 'cloud' },
+          hosted,
+        );
+        await submitSealVerification(sql, {
+          accountId: victimWs.accountId,
+          userId: victimUser.id,
+          details: { ...DETAILS, organisationName: 'Victim Bank Limited' },
+        });
+        await decideSealVerification(sql, {
+          target: victimWs.accountId,
+          decision: 'approve',
+          decidedBy: 'ops@codevibe.example',
+        });
+        await grantSealCredits(sql, {
+          accountId: victimWs.accountId,
+          credits: 5,
+          ref: `test_${randomUUID()}`,
+        });
+        const offer = await startTransfer(
+          sql,
+          {
+            workspaceId: attacker.id,
+            actor: { userId: attacker.owner.id, role: 'owner' },
+            email: victimUser.email,
+            previousOwnerStays: true,
+            now: NOW,
+          },
+          hosted,
+        );
+        const made: string[] = [];
+        const tries = Array.from({ length: 12 }, (_, index) =>
+          new Promise((resolve) => setTimeout(resolve, index * 2)).then(() =>
+            createApiKey(sql, {
+              workspaceId: attacker.id,
+              name: `race ${index}`,
+              createdBy: attacker.owner.id,
+              scopes: ['seal'],
+            }).then(
+              (created) => void made.push(created.key),
+              () => undefined,
+            ),
+          ),
+        );
+        const [outcome] = await Promise.all([
+          acceptTransfer(
+            sql,
+            { transferId: offer.id, user: victimUser, confirmedBy: 'password', now: NOW },
+            hosted,
+          ),
+          ...tries,
+        ]);
+        expect(outcome.accountId).toBe(victimWs.accountId);
+        // Every seal key of the workspace is revoked, whenever it was made.
+        const live = await sql`
+          select id from app_api_keys
+          where workspace_id = ${attacker.id} and revoked_at is null and 'seal' = any (scopes)`;
+        expect(live).toHaveLength(0);
+        // The keys made before the transfer were counted when it revoked them.
+        expect(outcome.sealKeysRevoked).toBe(made.length + 1);
+        for (const key of [attacker.key.key, ...made]) {
+          expect((await ask(key)).status).toBe(401);
+        }
+        expect(await sealCreditBalance(sql, victimWs.accountId)).toBe(5);
+        expect(
+          await sql`select 1 from app_seal_log where account_id = ${victimWs.accountId}`,
+        ).toHaveLength(0);
+      }
+    }, 60_000);
   });
 
   describe('migration 0026', () => {
@@ -830,12 +908,241 @@ describe.skipIf(!url)('the seal service against PostgreSQL', () => {
     });
   });
 
+  describe('migration 0027', () => {
+    /** The first form of 0026, which was changed before any release: it renamed "digest". */
+    const FIRST_0026 = `
+alter table app_seal_log rename column digest to signed_digest;
+alter index app_seal_log_digest_idx rename to app_seal_log_signed_digest_idx;
+alter table app_seal_log
+  add column document_digest text check (document_digest ~ '^[0-9a-f]{64}$'),
+  add column signed_attributes text,
+  add column sealed_through text;
+create index app_seal_log_document_digest_idx on app_seal_log (document_digest, logged_at);
+create unique index app_seal_log_signed_attributes_key on app_seal_log (signed_digest)
+  where signed_attributes is not null;
+`;
+    const COLUMNS = [
+      'account_id',
+      'api_key_id',
+      'billed',
+      'certificate_sha256',
+      'digest',
+      'document_digest',
+      'id',
+      'logged_at',
+      'named_customer',
+      'request_id',
+      'sealed_for',
+      'signature',
+      'signed_attributes',
+    ];
+
+    /** A database migrated up to 0026, with either form of it, and one workspace. */
+    async function upTo0026(form: 'first' | 'released') {
+      const name = `web_seal_0027_${form}_${process.pid}_${Date.now()}`;
+      await admin.unsafe(`create schema ${name}`);
+      const db = postgres(url!, { max: 2, onnotice: () => {}, connection: { search_path: name } });
+      await migrateSignServer(db);
+      await db`create table app_migrations (
+        name text primary key, applied_at timestamptz not null default now())`;
+      const at = appMigrations.findIndex((m) => m.name === '0026_seal_service_attributes');
+      for (const migration of appMigrations.slice(0, at + 1)) {
+        await db.unsafe(
+          form === 'first' && migration.name === '0026_seal_service_attributes'
+            ? FIRST_0026
+            : migration.sql,
+        );
+        await db`insert into app_migrations (name) values (${migration.name})`;
+      }
+      const person = async (label: string) => {
+        const id = randomUUID();
+        await db`insert into auth_users (id, name, email)
+          values (${id}, ${label}, ${`${label.toLowerCase()}-${id.slice(0, 6)}@example.com`})`;
+        return id;
+      };
+      const ownerId = await person('Owner');
+      const ws = await createWorkspace(
+        db,
+        { name: 'Hrvibe', userId: ownerId },
+        { mode: 'hosted', freeOverrides: {} },
+      );
+      const adminId = await person('Admin');
+      await db`insert into app_members (workspace_id, user_id, role)
+        values (${ws.id}, ${adminId}, 'admin')`;
+      // Keys as the release before made them: anyone who manages keys could tick the scope.
+      const key = async (createdBy: string | null, scopes: string[]) => {
+        const id = `key_${randomUUID()}`;
+        await db`insert into app_api_keys (id, workspace_id, name, key_hash, prefix, created_by,
+            scopes)
+          values (${id}, ${ws.id}, 'Key', ${hash(randomUUID())}, 'cvs_', ${createdBy}, ${scopes})`;
+        return id;
+      };
+      const keys = {
+        ownerSeal: await key(ownerId, ['seal']),
+        adminSeal: await key(adminId, ['seal']),
+        adminBoth: await key(adminId, ['envelopes', 'seal']),
+        nobodySeal: await key(null, ['seal']),
+        adminEnvelopes: await key(adminId, ['envelopes']),
+      };
+      const drop = async () => {
+        await db.end();
+        await admin.unsafe(`drop schema ${name} cascade`);
+      };
+      const columns = async () =>
+        (
+          await db<{ column_name: string }[]>`
+            select column_name from information_schema.columns
+            where table_schema = ${name} and table_name = 'app_seal_log'`
+        )
+          .map((c) => c.column_name)
+          .sort();
+      return { db, ws, ownerId, adminId, keys, drop, columns };
+    }
+
+    it('repairs a database that ran the first form of 0026', async () => {
+      const t = await upTo0026('first');
+      try {
+        expect(await t.columns()).toContain('signed_digest');
+        // Rows as that form of the code wrote them: a seal of an ordinary account, and one an
+        // internal account made for a customer, with the customer in sealed_for.
+        const row = (sealedFor: string, sealedThrough: string | null, signedDigest: string) => t.db`
+          insert into app_seal_log (id, account_id, request_id, signed_digest, document_digest,
+            signed_attributes, sealed_for, sealed_through, certificate_sha256, signature,
+            billed, logged_at)
+          values (${`seal_${randomUUID()}`}, ${t.ws.accountId}, ${randomUUID()}, ${signedDigest},
+            ${hash('a document')}, 'AAAA', ${sealedFor}, ${sealedThrough}, ${CERTIFICATE_SHA},
+            'AAAA', false, ${NOW})`;
+        const own = hash('attributes of a seal for the account itself');
+        const customer = hash('attributes of a seal for a customer');
+        await row('Hrvibe', null, own);
+        await row('Utkarsh Traders', 'Hrvibe', customer);
+
+        const applied = (await migrateAll(t.db)).filter((name) => name.startsWith('app/'));
+        expect(applied).toEqual(['app/0027_seal_service_repair']);
+        expect(await t.columns()).toEqual(COLUMNS);
+
+        // The verified account is in sealed_for again, and the customer's name beside it.
+        const rows = await t.db`
+          select digest, sealed_for, named_customer from app_seal_log order by named_customer`;
+        expect(rows.map((r) => ({ ...r }))).toEqual([
+          { digest: customer, sealed_for: 'Hrvibe', named_customer: 'Utkarsh Traders' },
+          { digest: own, sealed_for: 'Hrvibe', named_customer: null },
+        ]);
+        // The code of this release reads and writes it.
+        const store = postgresSealStore(t.db);
+        const found = await store.findBySignedDigest(customer);
+        expect(found).toMatchObject({ sealedFor: 'Hrvibe' });
+        expect(JSON.stringify(found)).not.toContain('Utkarsh');
+        const seal = {
+          sealId: `seal_${randomUUID()}`,
+          accountId: t.ws.accountId,
+          apiKeyId: t.keys.ownerSeal,
+          requestId: randomUUID(),
+          digest: hash('another document'),
+          sealedFor: 'Hrvibe',
+          namedCustomer: null,
+          certificateSha256: CERTIFICATE_SHA,
+          signedAttributes: 'BBBB',
+          signedDigest: hash('new attributes'),
+          signature: 'AAAA',
+          charge: false,
+        };
+        expect((await store.record(seal, NOW)).outcome).toBe('recorded');
+        // One line per set of signed attributes still holds.
+        expect(
+          (await store.record({ ...seal, sealId: 'seal_x', requestId: randomUUID() }, NOW)).outcome,
+        ).toBe('busy');
+        // A second run changes nothing.
+        expect((await migrateAll(t.db)).filter((name) => name.startsWith('app/'))).toEqual([]);
+      } finally {
+        await t.drop();
+      }
+    });
+
+    it('changes nothing in the seal log of a database that ran the released 0026', async () => {
+      const t = await upTo0026('released');
+      try {
+        expect(await t.columns()).toEqual(COLUMNS);
+        const digest = hash('attributes');
+        await t.db`
+          insert into app_seal_log (id, account_id, request_id, digest, document_digest,
+            signed_attributes, sealed_for, named_customer, certificate_sha256, signature,
+            billed, logged_at)
+          values (${`seal_${randomUUID()}`}, ${t.ws.accountId}, ${randomUUID()}, ${digest},
+            ${hash('a document')}, 'AAAA', 'Hrvibe', 'Utkarsh Traders', ${CERTIFICATE_SHA},
+            'AAAA', false, ${NOW})`;
+        const before = await t.db`select * from app_seal_log`;
+        expect((await migrateAll(t.db)).filter((name) => name.startsWith('app/'))).toEqual([
+          'app/0027_seal_service_repair',
+        ]);
+        expect(await t.columns()).toEqual(COLUMNS);
+        expect(await t.db`select * from app_seal_log`).toEqual(before);
+      } finally {
+        await t.drop();
+      }
+    });
+
+    it('revokes seal keys the owner of the account did not create, with an audit line each', async () => {
+      for (const form of ['first', 'released'] as const) {
+        const t = await upTo0026(form);
+        try {
+          await migrateAll(t.db);
+          const live = await t.db<{ id: string }[]>`
+            select id from app_api_keys where revoked_at is null`;
+          // The owner's seal key and the admin's envelope key are untouched.
+          expect(live.map((k) => k.id).sort()).toEqual(
+            [t.keys.ownerSeal, t.keys.adminEnvelopes].sort(),
+          );
+          const audit = await t.db<
+            {
+              target: string;
+              workspace_id: string;
+              account_id: string;
+              data: Record<string, unknown>;
+            }[]
+          >`
+            select target, workspace_id, account_id, data from app_audit_log
+            where action = 'api_key.seal_revoked'`;
+          expect(audit.map((a) => a.target).sort()).toEqual(
+            [t.keys.adminSeal, t.keys.adminBoth, t.keys.nobodySeal].sort(),
+          );
+          for (const line of audit) {
+            expect(line).toMatchObject({
+              workspace_id: t.ws.id,
+              account_id: t.ws.accountId,
+              data: { reason: 'created_by_not_account_owner', prefix: 'cvs_' },
+            });
+          }
+          expect(audit.find((a) => a.target === t.keys.adminSeal)?.data.createdBy).toBe(t.adminId);
+          // A revoked key no longer opens the seal service.
+          expect(
+            await postgresSealStore(t.db).findKey(
+              (
+                await t.db<{ key_hash: string }[]>`
+                  select key_hash from app_api_keys where id = ${t.keys.adminSeal}`
+              )[0]!.key_hash,
+              NOW,
+            ),
+          ).toBeNull();
+        } finally {
+          await t.drop();
+        }
+      }
+    });
+  });
+
   describe('an internal account', () => {
     it('is verified, unlimited and never billed', async () => {
       const acct = await account('Hrvibe');
       await expect(
         setSealInternal(sql, { target: acct.accountId, internal: true, decidedBy: 'ops' }),
       ).rejects.toMatchObject({ code: 'invalid' });
+      // The name an operator gives is checked like every other name printed on the verify page.
+      for (const name of ['Hrvibe\u202E', 'Hr\u200Bvibe', 'Hrvibe\u3164', '\uFEFFHrvibe']) {
+        await expect(
+          setSealInternal(sql, { target: acct.accountId, internal: true, decidedBy: 'ops', name }),
+        ).rejects.toMatchObject({ code: 'invalid' });
+      }
       await setSealInternal(sql, {
         target: acct.accountId,
         internal: true,

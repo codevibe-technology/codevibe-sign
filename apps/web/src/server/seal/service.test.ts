@@ -263,6 +263,27 @@ describe('POST /v1/seal/sign', () => {
       expect(t.log[0]).toMatchObject({ sealedFor: 'Hrvibe', namedCustomer: null });
     });
 
+    it('refuses to seal under a stored name that holds invisible characters', async () => {
+      // A name approved or set before names were checked: it is checked when a seal is asked
+      // for, so it never reaches the verify page.
+      for (const organisationName of [
+        'Acme\u202Edtl knaB',
+        'Acme\u200B Private Limited',
+        'Acme\u3164Private Limited',
+        'Acme\u2800Limited',
+      ]) {
+        for (const internal of [false, true]) {
+          const t = setup({ account: { internal, organisationName } });
+          const answer = await t.service.sign(request());
+          expect(answer.status).toBe(403);
+          expect(errorOf(answer)).toBe('not_verified');
+          expect(messageOf(answer)).toContain('cannot be printed');
+          expect(t.log).toHaveLength(0);
+          expect(t.accounts.get('acct_1')?.credits).toBe(5);
+        }
+      }
+    });
+
     it('refuses an account with no verified name, internal or not', async () => {
       const t = setup({ account: { internal: true, organisationName: null } });
       const answer = await t.service.sign(named('Utkarsh Traders'));
@@ -493,6 +514,11 @@ describe('POST /v1/seal/sign', () => {
         { ...good, sealedFor: '\u2066Acme Private Limited\u2069' },
       ],
       ['a sealedFor with a byte order mark', { ...good, sealedFor: '\uFEFFAcme Private Limited' }],
+      ['a sealedFor with a Hangul filler', { ...good, sealedFor: 'Acme\u3164Private Limited' }],
+      ['a sealedFor with a Hangul choseong filler', { ...good, sealedFor: 'Acme\u115F Limited' }],
+      ['a sealedFor with a Hangul jungseong filler', { ...good, sealedFor: 'Acme\u1160 Limited' }],
+      ['a sealedFor with a halfwidth Hangul filler', { ...good, sealedFor: 'Acme\uFFA0Limited' }],
+      ['a sealedFor with a blank Braille pattern', { ...good, sealedFor: 'Acme\u2800Limited' }],
       ['a list', [good]],
       ['text that is not JSON', '{digest'],
       ['another content type', good, { contentType: 'text/plain' }],

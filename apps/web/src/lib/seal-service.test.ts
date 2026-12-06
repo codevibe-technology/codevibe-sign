@@ -61,6 +61,15 @@ describe('the business verification form', () => {
     expect(field({ ...DETAILS, organisationName: ' ' })).toBe('organisationName');
     expect(field({ ...DETAILS, organisationName: 'x'.repeat(161) })).toBe('organisationName');
     expect(field({ ...DETAILS, organisationName: 'Acme\u0007Ltd' })).toBe('organisationName');
+    // Letters and symbols that draw nothing are refused like format characters.
+    for (const blank of ['\u3164', '\u115F', '\u1160', '\uFFA0', '\u2800', '\u034F']) {
+      expect(field({ ...DETAILS, organisationName: `Acme${blank}Limited` })).toBe(
+        'organisationName',
+      );
+    }
+    // Names in other scripts are plain text.
+    expect(field({ ...DETAILS, organisationName: 'आचार्य ट्रेडर्स प्राइवेट लिमिटेड' })).toBeNull();
+    expect(field({ ...DETAILS, organisationName: '한국 주식회사' })).toBeNull();
     // Invisible format characters can make a printed name read as another one.
     expect(field({ ...DETAILS, organisationName: 'Acme\u202Edtl knaB' })).toBe('organisationName');
     expect(field({ ...DETAILS, organisationName: 'Acme\u200B Limited' })).toBe('organisationName');

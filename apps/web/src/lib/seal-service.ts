@@ -54,17 +54,21 @@ const line = (max: number) =>
     .pipe(z.string().max(max, `Keep this under ${max} characters`));
 
 /**
- * No control characters and no invisible format characters (direction overrides, zero-width
- * marks): these names are printed on the public verify page.
+ * Whether a name can be printed as it is on the public verify page: no control characters,
+ * no invisible format characters (direction overrides, zero-width marks), and none of the
+ * characters that are letters or symbols by category but draw nothing, so a name could hide
+ * text or look like another: the Hangul fillers, the Khmer inherent vowels, the combining
+ * grapheme joiner and the blank Braille pattern.
  */
-const printable = (value: string) => !/[\p{Cc}\p{Cf}]/u.test(value);
+export const printableName = (value: string) =>
+  !/[\p{Cc}\p{Cf}\u115F\u1160\u2800\u3164\uFFA0]|\u034F|\u17B4|\u17B5/u.test(value);
 
 export const sealVerificationShape = {
   organisationName: line(160).pipe(
     z
       .string()
       .min(2, 'Enter the registered name of the organisation')
-      .refine(printable, 'Remove the characters that cannot be printed'),
+      .refine(printableName, 'Remove the characters that cannot be printed'),
   ),
   taxIdKind: z.enum(TAX_ID_KINDS, { error: 'Choose GSTIN or PAN' }),
   taxId: z

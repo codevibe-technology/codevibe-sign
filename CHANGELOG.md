@@ -23,7 +23,9 @@ service was not yet open to customers, so nobody else is affected.
   anybody else in `sealedFor` is refused, and so are invisible format characters in a name.
 - Only the owner of an account can create an API key with the seal scope, and such keys are
   revoked when a workspace is transferred to another account. The new owner is told how many
-  were revoked.
+  were revoked. On upgrade, seal keys that somebody other than the account owner created are
+  revoked once, with an entry in the audit log each (`api_key.seal_revoked`); the owner
+  creates new ones under **Settings, API keys**.
 - `POST /v1/verify` and `GET /v1/verify/{sha256}` answer `origin`: `envelope`, `service` or
   `unknown`. `valid` means the seal is intact and made with the server's certificate; only
   `origin: envelope` means the file is one of the server's own documents.

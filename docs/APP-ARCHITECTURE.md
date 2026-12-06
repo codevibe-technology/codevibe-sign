@@ -794,7 +794,12 @@ key. Elsewhere every route below answers 404.
   (`createApiKey`). When a workspace transfer is accepted, the live keys of the workspace
   that carry the `seal` scope are revoked in the same transaction (`revokeSealKeys`), the
   count goes into the `workspace.transfer_accepted` audit entry and the new owner is told.
-  Keys for the envelope API only stay with the workspace, as before.
+  Keys for the envelope API only stay with the workspace, as before. The owner check and the
+  insert of a key are one transaction that first locks the workspace row `for share`; a
+  transfer holds that row `for update`, so a key made while a transfer is accepted is either
+  revoked by it or checked against the new owner. Migration `0027_seal_service_repair`
+  revokes, once, the seal keys made before this rule by anyone but the account owner, with an
+  `api_key.seal_revoked` audit entry each.
 - **The same digest in the same second.** Two requests that seal one digest in one second
   would get the same signed attributes, and the log keeps one line per set of attributes. The
   one that comes second waits for the next second on the server and signs again, at most
@@ -807,7 +812,12 @@ key. Elsewhere every route below answers 404.
   adds columns to the log: `document_digest`, `signed_attributes` and `named_customer`. The
   `digest` column keeps its name and meaning, the SHA-256 the signature was made over (now the
   SHA-256 of the signed attributes the service built), so views of the admin dashboard on the
-  table and the release before keep working during a rolling deploy.
+  table and the release before keep working during a rolling deploy. 0026 had an earlier
+  form, never released, that renamed `digest`; `0027_seal_service_repair` detects a database
+  that ran it (a `signed_digest` column) and brings it to the same shape, and does nothing to
+  the log otherwise. Names are checked with one function, `printableName`
+  (`lib/seal-service.ts`), when a verification is sent, when an operator names an internal
+  account, in `sealedFor`, and again on the stored name each time a seal is asked for.
 - **Key** (`server/seal/key.ts`). The same `SEAL_P12_PATH` and `SEAL_PASSPHRASE` the sign server
   seals with, opened once per process through `p12Signer().sealDocumentDigest`, which builds
   and signs the attributes; there is no call that signs a digest as it is. Nothing returns or

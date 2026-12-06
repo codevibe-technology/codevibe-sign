@@ -800,4 +800,55 @@ create unique index app_seal_log_signed_attributes_key on app_seal_log (digest)
   where signed_attributes is not null;
 `,
   },
+  {
+    name: '0027_seal_service_repair',
+    sql: `
+-- 1. 0026 was changed before it was released: its first form renamed "digest" to
+-- "signed_digest" and kept the verified account in "sealed_through". A database that ran
+-- that form is brought to the released shape here. On every other database, which has no
+-- "signed_digest" column, this block does nothing.
+do $$
+begin
+  if exists (
+    select 1 from information_schema.columns
+    where table_schema = current_schema() and table_name = 'app_seal_log'
+      and column_name = 'signed_digest'
+  ) then
+    -- Indexes on the column follow the rename, the unique one over signed attributes too.
+    alter table app_seal_log rename column signed_digest to digest;
+    alter index app_seal_log_signed_digest_idx rename to app_seal_log_digest_idx;
+    alter table app_seal_log add column named_customer text;
+    -- There, a platform's customer was in sealed_for and the verified account beside it.
+    update app_seal_log
+      set named_customer = sealed_for, sealed_for = sealed_through
+      where sealed_through is not null;
+    alter table app_seal_log drop column sealed_through;
+  end if;
+end $$;
+
+-- 2. A key with the seal scope seals in the name of the account and spends its credits, so
+-- from this release only the owner of the account creates one. Keys with that scope that
+-- somebody else created before (a workspace admin, or a person since removed) are revoked
+-- once, here, with an audit line each. The owner creates new ones in Settings, API keys.
+with revoked as (
+  update app_api_keys k
+  set revoked_at = now()
+  from app_workspaces w
+    join app_accounts a on a.id = w.account_id
+  where w.id = k.workspace_id
+    and k.revoked_at is null
+    and 'seal' = any (k.scopes)
+    and k.created_by is distinct from a.owner_user_id
+  returning k.id, k.workspace_id, k.created_by, k.name, k.prefix, w.account_id
+)
+insert into app_audit_log (id, workspace_id, account_id, actor_id, action, target, data)
+select 'aud_' || md5(random()::text || clock_timestamp()::text || id), workspace_id,
+  account_id, null, 'api_key.seal_revoked', id,
+  jsonb_build_object(
+    'reason', 'created_by_not_account_owner', 'by', 'migration 0027_seal_service_repair',
+    'name', name, 'prefix', prefix, 'createdBy', created_by
+  )
+from revoked;
+`,
+  },
 ];
