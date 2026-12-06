@@ -578,6 +578,9 @@ describe('POST /v1/seal/sign', () => {
       expect(await refused('\u0422\u0410\u0422\u0410 Motors')).toContain('U+0422');
       expect(await refused('\u03A4\u0391\u03A4\u0391')).toContain('another alphabet');
       expect(await refused('L&\u0422 Finance')).toContain('after "L&"');
+      // A ring or a stroke of another script inside an English word.
+      expect(await refused('Wipr\u0966')).toContain('mixes English letters');
+      expect(await refused('Re\u0964iance Industries')).toContain('U+0964');
       // A joiner between ordinary letters makes a name that looks the same and is not.
       expect(await refused('टा\u200Cटा')).toContain('U+200C');
       expect(await refused('\u00B5Tech')).toContain('Write \u00B5 as u (or micro)');
@@ -1167,6 +1170,15 @@ describe('the seal log lookup', () => {
       // If the account's name cannot be printed either, nothing is said about the seal.
       t.accounts.get('acct_1')!.organisationName = logged;
       expect(await t.service.lookup(signedDigest), logged).toBeNull();
+      // Only an approved verification gives a name: one that waits for review, was rejected
+      // or is suspended is nobody's verified name.
+      for (const status of ['pending', 'rejected', 'suspended', null] as const) {
+        const other = setup({ account: { status: 'approved' } });
+        const sealed = await other.service.sign(request());
+        other.log[0]!.sealedFor = logged;
+        other.accounts.get('acct_1')!.status = status;
+        expect(await other.service.lookup(signedDigestOf(sealed.body)), `${status}`).toBeNull();
+      }
       // And nothing if the account has no verification any more.
       t.accounts.delete('acct_1');
       expect(await t.service.lookup(signedDigest), logged).toBeNull();

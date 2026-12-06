@@ -820,7 +820,7 @@ key. Elsewhere every route below answers 404.
   (organisation and contact person), when an operator names an internal account, in
   `sealedFor`, and again on the stored name each time a seal is asked for. The whole name is
   judged: only Latin, the Indic scripts (Devanagari, Bengali, Gurmukhi, Gujarati, Oriya,
-  Tamil, Telugu, Kannada, Malayalam, Sinhala), Arabic and characters that belong to no script
+  Tamil, Telugu, Kannada, Malayalam, Ol Chiki, Meetei Mayek, Sinhala), Arabic and characters that belong to no script
   are taken, so a word in Cyrillic, Greek, Armenian or another look-alike alphabet is refused
   wherever it stands. Also refused: control and format characters, private-use, unassigned
   and surrogate code points, letters that draw nothing, variation selectors outside an emoji
@@ -828,11 +828,15 @@ key. Elsewhere every route below answers 404.
   where a word is written with one: after a virama of an Indic script (followed by a letter
   of that script, or by anything that is not a letter), between ra and a virama, in Sinhala
   before a virama, and as a non-joiner between Arabic letters; never two in a row. The
-  message names the character. `seal-admin` prints through `forTerminal`, which takes
+  A word that mixes Latin letters with characters of an Indic script or Arabic (a zero, a
+  ring-shaped letter, an alef), or holds a danda, a divides sign or a box-drawing line between
+  two Latin letters, is refused; a Latin word beside an Indic word is not. The web form checks
+  the length of a name before it runs the rule. The message names the character. `seal-admin` prints through `forTerminal`, which takes
   control and format characters out and writes joiners and blank characters as tags, lists
   one field to a line, and spells out words whose letters are not plain English ones. The
-  verify lookup (`lookup` in `seal/service.ts`) shows the account's current verified name
-  when the name on a log line fails the rule, and nothing if that fails too.
+  verify lookup (`lookup` in `seal/service.ts`) shows the account's current verified name,
+  only while its verification is approved, when the name on a log line fails the rule, and
+  nothing otherwise.
 - **Key** (`server/seal/key.ts`). The same `SEAL_P12_PATH` and `SEAL_PASSPHRASE` the sign server
   seals with, opened once per process through `p12Signer().sealDocumentDigest`, which builds
   and signs the attributes; there is no call that signs a digest as it is. Nothing returns or

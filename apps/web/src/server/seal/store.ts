@@ -149,7 +149,8 @@ export function postgresSealStore(sql: postgres.Sql): SealStore {
       const [row] = await sql<
         { id: string; sealed_for: string; logged_at: Date; verified_name: string | null }[]
       >`
-        select l.id, l.sealed_for, l.logged_at, a.organisation_name as verified_name
+        select l.id, l.sealed_for, l.logged_at,
+          case when a.status = 'approved' then a.organisation_name end as verified_name
         from app_seal_log l left join app_seal_accounts a on a.account_id = l.account_id
         where l.digest = ${signedDigest} and l.signed_attributes is not null`;
       return row
