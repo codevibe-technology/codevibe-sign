@@ -12,6 +12,12 @@ updates:
     groups:
       npm:
         patterns: ['*']
+        update-types: [minor, patch]
+    # Major versions change behaviour (TypeScript, pdf.js, jsdom, the postgres driver) and are
+    # upgraded one at a time by hand, each with its own pull request and checks.
+    ignore:
+      - dependency-name: '*'
+        update-types: ['version-update:semver-major']
   - package-ecosystem: github-actions
     directory: /
     schedule:
