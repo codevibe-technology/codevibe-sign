@@ -1,7 +1,7 @@
 {
   "name": "codevibe-sign",
   "private": true,
-  "description": "Open-source electronic signatures for documents: send, sign, seal and verify.",
+  "description": "Electronic signatures for documents: open-source libraries (Apache-2.0) and a source-available server (Elastic License 2.0).",
   "license": "Apache-2.0",
   "packageManager": "pnpm@10.11.0",
   "engines": {
@@ -29,20 +29,21 @@
     "@changesets/cli": "3.1.0",
     "@eslint/js": "10.0.1",
     "eslint": "10.16.0",
-    "playwright-core": "1.65.1",
-    "prettier": "3.10.1",
+    "playwright-core": "1.65.2",
+    "prettier": "3.10.2",
     "sharp": "0.35.6",
     "tsup": "9.0.0",
     "typescript": "5.6.3",
     "typescript-eslint": "8.74.0",
-    "vite": "8.4.0",
+    "vite": "8.4.1",
     "vitest": "5.1.2",
     "yaml": "2.9.1"
   },
   "type": "module",
   "pnpm": {
     "overrides": {
-      "vite@5": "6.4.6"
+      "vite@5": "6.4.6",
+      "minimatch@>=11.0.6 <11.0.10": "11.0.10"
     }
   }
 }
