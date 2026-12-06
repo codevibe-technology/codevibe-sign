@@ -779,20 +779,24 @@ create index app_seal_log_account_idx on app_seal_log (account_id, logged_at des
     name: '0026_seal_service_attributes',
     sql: `
 -- The service now gets the document's message digest and builds the signed attributes of
--- the seal itself. What "digest" held until now was the SHA-256 of signed attributes the
--- caller built: it keeps that meaning under its new name, and the verify page finds a seal
--- by it. Seals logged before this have no document digest and no stored attributes.
-alter table app_seal_log rename column digest to signed_digest;
-alter index app_seal_log_digest_idx rename to app_seal_log_signed_digest_idx;
+-- the seal itself. Columns are only added, so views on this table and code of the release
+-- before keep working while both run.
+--
+-- "digest" keeps its name and its meaning: the SHA-256 the signature was made over, which is
+-- the SHA-256 of the signed attributes. Until now the caller built those; from now on the
+-- service does, and keeps them. The verify page finds a seal by this column.
 alter table app_seal_log
+  -- The document's message digest, as the request sent it. Null on a seal logged before.
   add column document_digest text check (document_digest ~ '^[0-9a-f]{64}$'),
+  -- The signed attributes the service built, DER as base64. Null on a seal logged before.
   add column signed_attributes text,
-  -- The verified account a platform sealed through, when sealed_for names its customer.
-  add column sealed_through text;
+  -- sealed_for is the verified name of the account. This is the customer an internal
+  -- account named for the seal: its word, not something Codevibe verified.
+  add column named_customer text;
 create index app_seal_log_document_digest_idx on app_seal_log (document_digest, logged_at);
 -- One log line per set of signed attributes, so a seal in a file names exactly one account.
 -- Seals logged before this are left out: nobody is named from them any more.
-create unique index app_seal_log_signed_attributes_key on app_seal_log (signed_digest)
+create unique index app_seal_log_signed_attributes_key on app_seal_log (digest)
   where signed_attributes is not null;
 `,
   },

@@ -96,7 +96,7 @@ npm i codevibe-sign
 - 🛡️ **A sealed PDF**: field values flattened onto the pages, a certificate page appended and a PAdES signature applied with your certificate, so any later edit breaks the seal and shows up in `verify()`.
 - ⛓️ **An append-only audit log** chained with SHA-256.
 - 🧾 **A one-page signing certificate** with a QR code to a **public record page**, which you can turn off per envelope or per workspace, and who provided the certificate under it. Already-signed PDFs are refused, so earlier signatures are never removed.
-- ✅ **Public verification**: the verify page, `POST /v1/verify` and `GET /v1/verify/{sha256}` say whether a file is exactly what was sealed, with no API key.
+- ✅ **Public verification**: the verify page, `POST /v1/verify` and `GET /v1/verify/{sha256}` say whether a file's seal is intact and whether it is one of the server's documents, with no API key.
 - 🗂️ **Templates and bulk send** from a CSV, in the web app and through `/v1/templates` in the API.
 - 🏢 **Workspaces** with their own address (old links redirect), time zone for signed documents, brand, team and sign-in by password or email link.
 - 🔔 **Signed outbound webhooks** with retries, and an **HTTP API** with an OpenAPI description and a Postman collection.

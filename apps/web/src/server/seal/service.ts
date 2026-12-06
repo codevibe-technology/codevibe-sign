@@ -24,8 +24,9 @@ import type { SealVerificationStatus } from '@/lib/seal-service';
  * account, who it was sealed for and when.
  *
  * Who a seal is for is not the caller's to say. It is the verified organisation of the
- * account. Only an internal account, a Codevibe platform that seals for its own customers,
- * may name one of them, and the log then keeps the platform's verified name beside it.
+ * account, always. An internal account, a Codevibe platform that seals for its own
+ * customers, may also name the customer; the log keeps that name beside the verified one,
+ * as the platform's word.
  */
 
 /** An API key as the service needs it. `keyHash` is the stored SHA-256 of the key, hex. */
@@ -54,9 +55,13 @@ export interface SealLogEntry {
   requestId: string;
   /** The document's message digest, hex. Null on a seal logged before the service kept it. */
   digest: string | null;
+  /** The verified organisation of the account that asked. */
   sealedFor: string;
-  /** The verified account a platform sealed through, when `sealedFor` is its customer. */
-  sealedThrough: string | null;
+  /**
+   * The customer an internal account named for the seal: its word, not verified. Kept for
+   * Codevibe's own records only; no public answer carries it.
+   */
+  namedCustomer: string | null;
   certificateSha256: string;
   /** The signed attributes the service built, DER as base64. Null on a seal logged before. */
   signedAttributes: string | null;
@@ -159,6 +164,8 @@ export interface SealServiceDeps {
   settingsUrl?: string;
   /** Receives one line per refusal worth a look and per failure. Never a key or a digest. */
   log?: (message: string, meta: Record<string, string | number | null>) => void;
+  /** Waits this many milliseconds. Default: a timer. Tests pass their own. */
+  wait?: (ms: number) => Promise<void>;
 }
 
 export interface SealHttpRequest {
@@ -186,6 +193,8 @@ const HEX_64 = /^[0-9a-f]{64}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const KEYS = new Set(['documentDigest', 'algorithm', 'requestId', 'sealedFor']);
 const MINUTE = 60_000;
+/** Tries at sealing a digest that others seal in the same second, a second apart. */
+const SAME_SECOND_TRIES = 3;
 
 const STATUS: Record<SealServiceErrorCode, number> = {
   bad_request: 400,
@@ -262,7 +271,14 @@ export function parseSealRequest(contentType: string | null, body: string | null
     if (clean.length > SEALED_FOR_MAX) {
       throw bad(`sealedFor must be ${SEALED_FOR_MAX} characters or fewer.`);
     }
-    if (/\p{Cc}/u.test(clean)) throw bad('sealedFor must not hold control characters.');
+    // Control characters, and format characters such as direction overrides and zero-width
+    // marks, which can make a printed name read as something else. Format characters are
+    // looked for in what was sent: trimming takes a byte order mark for white space.
+    if (/\p{Cc}/u.test(clean) || /\p{Cf}/u.test(input.sealedFor)) {
+      throw bad(
+        'sealedFor must not hold control or invisible formatting characters. Send the name as plain text.',
+      );
+    }
     sealedFor = clean === '' ? null : clean;
   }
   return { digest: input.documentDigest, requestId: input.requestId, sealedFor };
@@ -280,6 +296,8 @@ export function createSealService(deps: SealServiceDeps) {
     ? `Settings, Seal service (${deps.settingsUrl})`
     : 'Settings, Seal service';
   const log = deps.log ?? (() => undefined);
+  const wait =
+    deps.wait ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
 
   async function limit(key: string, max: number, windowMs: number): Promise<void> {
     const result = await deps.limiter.hit(`seal:${key}`, max, windowMs, deps.now());
@@ -347,13 +365,13 @@ export function createSealService(deps: SealServiceDeps) {
 
   /**
    * Who the seal is for. Always the verified organisation of the account; the request can
-   * only repeat that name. An internal account may name the customer it seals for, and the
-   * seal is then logged as for that customer, through the account's own verified name.
+   * only repeat that name. An internal account may name the customer it seals for; the seal
+   * is still for the account, and the customer's name is only kept in the log beside it.
    */
   function attribution(
     account: SealAccount,
     asked: string | null,
-  ): { sealedFor: string; sealedThrough: string | null } {
+  ): { sealedFor: string; namedCustomer: string | null } {
     const verified = account.organisationName?.replace(/\s+/g, ' ').trim();
     if (!verified) {
       throw new Refusal(
@@ -362,7 +380,7 @@ export function createSealService(deps: SealServiceDeps) {
       );
     }
     if (asked === null || sameName(asked, verified)) {
-      return { sealedFor: verified, sealedThrough: null };
+      return { sealedFor: verified, namedCustomer: null };
     }
     if (!account.internal) {
       throw new Refusal(
@@ -370,7 +388,7 @@ export function createSealService(deps: SealServiceDeps) {
         `sealedFor must be the verified organisation of this account, "${verified}", or be left out. Every seal is made for that organisation. To seal under another name, change the organisation details in ${where} and have them verified again.`,
       );
     }
-    return { sealedFor: asked, sealedThrough: verified };
+    return { sealedFor: verified, namedCustomer: asked };
   }
 
   async function answer(entry: SealLogEntry, holder: SealKeyHolder): Promise<SealSignResponse> {
@@ -425,6 +443,14 @@ export function createSealService(deps: SealServiceDeps) {
     );
 
   function same(entry: SealLogEntry, digest: string): SealLogEntry {
+    if (entry.digest === null || entry.signedAttributes === null) {
+      // Logged before the service built the signed attributes itself: there is no document
+      // digest to compare with, and no answer in the form clients now embed.
+      throw new Refusal(
+        'replay',
+        'This requestId belongs to a seal made before the service changed how it signs. Use a new requestId for each seal.',
+      );
+    }
     if (entry.digest !== digest) {
       throw new Refusal(
         'replay',
@@ -457,58 +483,67 @@ export function createSealService(deps: SealServiceDeps) {
 
     const account = await deps.store.account(key.accountId);
     const { charge } = entitled(account);
-    const { sealedFor, sealedThrough } = attribution(account, input.sealedFor);
+    const { sealedFor, namedCustomer } = attribution(account, input.sealedFor);
     const holder = holderOrRefuse();
-    let signature: string;
-    let signedAttributes: string;
-    let signedDigest: string;
-    let certificateSha256: string;
-    try {
-      certificateSha256 = (await holder.certificate()).sha256;
-      // The signing time is this server's clock. The caller cannot choose it, or anything
-      // else in what is signed but the document digest.
-      const sealed = await holder.sealDocumentDigest(Buffer.from(input.digest, 'hex'), deps.now());
-      signedAttributes = Buffer.from(sealed.signedAttributes).toString('base64');
-      signedDigest = createHash('sha256').update(sealed.signedAttributes).digest('hex');
-      signature = Buffer.from(sealed.signature).toString('base64');
-    } catch (err) {
-      log('seal signing failed', { error: err instanceof Error ? err.message : String(err) });
-      throw unavailable();
-    }
-    // The signature exists only in memory until the seal is logged and paid for; a request
-    // that loses here gets nothing.
-    const result = await deps.store.record(
-      {
-        sealId: deps.newSealId(),
-        accountId: key.accountId,
-        apiKeyId: key.id,
-        requestId: input.requestId,
-        digest: input.digest,
-        sealedFor,
-        sealedThrough,
-        certificateSha256,
-        signedAttributes,
-        signedDigest,
-        signature,
-        charge,
-      },
-      deps.now(),
-    );
-    if (result.outcome === 'no_credits') throw noCredits();
-    if (result.outcome === 'busy') {
-      // Another request sealed the same digest in this very second, so the attributes would
-      // be the same bytes. The log keeps one line per set of attributes; the next second
-      // gives this request its own.
-      throw new Refusal(
-        'seal_unavailable',
-        'The same document digest was sealed a moment ago under another request. Send the same request again in a few seconds.',
-        2,
+    const sealId = deps.newSealId();
+    for (let attempt = 1; ; attempt += 1) {
+      let signature: string;
+      let signedAttributes: string;
+      let signedDigest: string;
+      let certificateSha256: string;
+      const now = deps.now();
+      try {
+        certificateSha256 = (await holder.certificate()).sha256;
+        // The signing time is this server's clock. The caller cannot choose it, or anything
+        // else in what is signed but the document digest.
+        const sealed = await holder.sealDocumentDigest(Buffer.from(input.digest, 'hex'), now);
+        signedAttributes = Buffer.from(sealed.signedAttributes).toString('base64');
+        signedDigest = createHash('sha256').update(sealed.signedAttributes).digest('hex');
+        signature = Buffer.from(sealed.signature).toString('base64');
+      } catch (err) {
+        log('seal signing failed', { error: err instanceof Error ? err.message : String(err) });
+        throw unavailable();
+      }
+      // The signature exists only in memory until the seal is logged and paid for; a request
+      // that loses here gets nothing.
+      const result = await deps.store.record(
+        {
+          sealId,
+          accountId: key.accountId,
+          apiKeyId: key.id,
+          requestId: input.requestId,
+          digest: input.digest,
+          sealedFor,
+          namedCustomer,
+          certificateSha256,
+          signedAttributes,
+          signedDigest,
+          signature,
+          charge,
+        },
+        now,
+      );
+      if (result.outcome === 'no_credits') throw noCredits();
+      if (result.outcome === 'busy') {
+        // Another request sealed the same digest in this very second, so the attributes are
+        // the same bytes, and the log keeps one line per set of attributes. The next second
+        // gives this request attributes of its own, so it waits for it here: a caller is
+        // not turned away because somebody else sealed the same digest.
+        if (attempt >= SAME_SECOND_TRIES) {
+          throw new Refusal(
+            'seal_unavailable',
+            'The same document digest is being sealed under other requests right now. Send the same request again in a few seconds.',
+            2,
+          );
+        }
+        await wait(1000 - (now.getTime() % 1000) + 5);
+        continue;
+      }
+      return answer(
+        result.outcome === 'exists' ? same(result.entry, input.digest) : result.entry,
+        holder,
       );
     }
-    return answer(
-      result.outcome === 'exists' ? same(result.entry, input.digest) : result.entry,
-      holder,
-    );
   }
 
   return {

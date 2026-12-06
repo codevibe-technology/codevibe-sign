@@ -2,6 +2,7 @@ import { createHash, createHmac, randomUUID } from 'node:crypto';
 import {
   memoryFileStore,
   memoryRateLimiter,
+  migrate as migrateSignServer,
   SEAL_SERVICE_ALGORITHM,
 } from '@codevibe_technology/sign-server';
 import postgres from 'postgres';
@@ -12,6 +13,7 @@ import { billingConfig } from '@/server/billing/config';
 import { saveBillingDetails } from '@/server/billing/details';
 import { confirmCheckout, registerFulfilment, type BillingDeps } from '@/server/billing/orders';
 import type { RazorpayClient, RazorpayPayment } from '@/server/billing/razorpay';
+import { appMigrations } from '@/server/db/migrations';
 import { AppError } from '@/server/errors';
 import { migrateAll } from '@/server/migrate';
 import {
@@ -32,6 +34,7 @@ import {
 import { createSealService, type SealKeyHolder } from '@/server/seal/service';
 import { postgresSealStore } from '@/server/seal/store';
 import { getSealVerification, sealUsage, submitSealVerification } from '@/server/seal/verification';
+import { acceptTransfer, startTransfer, transferHistory } from '@/server/transfers';
 import { createWorkspace } from '@/server/workspaces';
 
 const url = process.env.DATABASE_URL;
@@ -126,6 +129,9 @@ describe.skipIf(!url)('the seal service against PostgreSQL', () => {
   let sql: postgres.Sql;
   let razorpay: ReturnType<typeof fakeRazorpay>;
   let deps: BillingDeps;
+  /** How far the services of a test have moved the clock by waiting, and each wait. */
+  let waited = 0;
+  let waits: number[] = [];
 
   async function account(name = 'Asha') {
     const id = randomUUID();
@@ -146,15 +152,23 @@ describe.skipIf(!url)('the seal service against PostgreSQL', () => {
   }
 
   const service = (
-    overrides: { includedPlans?: readonly ('free' | 'cloud' | 'unlimited')[] } = {},
+    overrides: {
+      includedPlans?: readonly ('free' | 'cloud' | 'unlimited')[];
+      stuckClock?: boolean;
+    } = {},
   ) =>
     createSealService({
       store: postgresSealStore(sql),
       keyHolder: () => holder,
       limiter: memoryRateLimiter(),
-      now: () => NOW,
+      now: () => new Date(NOW.getTime() + waited),
       newSealId: () => `seal_${randomUUID().replaceAll('-', '')}`,
       includedPlans: () => overrides.includedPlans ?? [],
+      // Waiting for the next second is the clock moving on; no test sleeps.
+      wait: async (ms) => {
+        waits.push(ms);
+        if (!overrides.stuckClock) waited += ms;
+      },
     });
 
   const ask = (
@@ -206,6 +220,8 @@ describe.skipIf(!url)('the seal service against PostgreSQL', () => {
   });
 
   beforeEach(() => {
+    waited = 0;
+    waits = [];
     razorpay = fakeRazorpay();
     registerFulfilment('seal_credits', fulfilSealCredits);
     deps = {
@@ -404,10 +420,11 @@ describe.skipIf(!url)('the seal service against PostgreSQL', () => {
       expect(rows).toHaveLength(1);
       expect(rows[0]).toMatchObject({
         document_digest: digest,
-        signed_digest: signedDigest,
+        // "digest" is what it always was: the SHA-256 the signature was made over.
+        digest: signedDigest,
         signed_attributes: signedAttributes,
         sealed_for: DETAILS.organisationName,
-        sealed_through: null,
+        named_customer: null,
         api_key_id: acct.key.id,
         billed: true,
       });
@@ -417,15 +434,15 @@ describe.skipIf(!url)('the seal service against PostgreSQL', () => {
         'api_key_id',
         'billed',
         'certificate_sha256',
+        'digest',
         'document_digest',
         'id',
         'logged_at',
+        'named_customer',
         'request_id',
         'sealed_for',
-        'sealed_through',
         'signature',
         'signed_attributes',
-        'signed_digest',
       ]);
       const history = await sealCreditHistory(sql, acct.accountId);
       expect(history.filter((entry) => entry.kind === 'consume')).toHaveLength(1);
@@ -481,18 +498,50 @@ describe.skipIf(!url)('the seal service against PostgreSQL', () => {
       expect(logged?.count).toBe(2);
     });
 
-    it('logs each set of signed attributes once, and charges nothing for the one that waits', async () => {
+    it('logs each set of signed attributes once, and seals the second a second later', async () => {
       const a = await approved(1);
       const b = await approved(1);
       const digest = hash('one digest, two accounts, the same second');
       const first = await ask(a.key.key, { digest });
+      // The second account is not turned away: the service waits for the next second.
       const second = await ask(b.key.key, { digest });
       expect(first.status).toBe(200);
+      expect(second.status).toBe(200);
+      expect(waits).toEqual([1005]);
+      expect(await sealCreditBalance(sql, b.accountId)).toBe(0);
+      const rows = await sql<{ account_id: string; digest: string; logged_at: Date }[]>`
+        select account_id, digest, logged_at from app_seal_log
+        where document_digest = ${digest} order by logged_at`;
+      expect(rows.map((row) => row.account_id)).toEqual([a.accountId, b.accountId]);
+      expect(new Set(rows.map((row) => row.digest)).size).toBe(2);
+      expect(rows[1]!.logged_at.getTime() - rows[0]!.logged_at.getTime()).toBe(1005);
+    });
+
+    it('gives up after three tries on a clock that does not move, and charges nothing', async () => {
+      const a = await approved(1);
+      const b = await approved(1);
+      const digest = hash('one digest, a second that never ends');
+      const stuck = service({ stuckClock: true });
+      expect((await ask(a.key.key, { digest }, stuck)).status).toBe(200);
+      const second = await ask(b.key.key, { digest }, stuck);
       expect(second.status).toBe(503);
+      expect(second.headers['retry-after']).toBe('2');
+      expect(waits).toHaveLength(2);
       expect(await sealCreditBalance(sql, b.accountId)).toBe(1);
       expect(await sql`select 1 from app_seal_log where document_digest = ${digest}`).toHaveLength(
         1,
       );
+    });
+
+    it('seals once each when two accounts send the same digest at the very same time', async () => {
+      const a = await approved(1);
+      const b = await approved(1);
+      const digest = hash('one digest, two accounts, at once');
+      const answers = await Promise.all([ask(a.key.key, { digest }), ask(b.key.key, { digest })]);
+      expect(answers.map((answer) => answer.status)).toEqual([200, 200]);
+      const rows = await sql<{ digest: string }[]>`
+        select digest from app_seal_log where document_digest = ${digest}`;
+      expect(new Set(rows.map((row) => row.digest)).size).toBe(2);
     });
 
     it('keeps request ids apart per account', async () => {
@@ -510,6 +559,274 @@ describe.skipIf(!url)('the seal service against PostgreSQL', () => {
       const [row] = await sql<{ billed: boolean }[]>`
         select billed from app_seal_log where account_id = ${acct.accountId}`;
       expect(row?.billed).toBe(false);
+    });
+  });
+
+  describe('who holds a seal key', () => {
+    const member = async (workspaceId: string, role: string, name: string) => {
+      const id = randomUUID();
+      const email = `${name.toLowerCase()}-${id.slice(0, 6)}@example.com`;
+      await sql`insert into auth_users (id, name, email) values (${id}, ${name}, ${email})`;
+      await sql`insert into app_members (workspace_id, user_id, role)
+        values (${workspaceId}, ${id}, ${role})`;
+      return { id, email, name };
+    };
+
+    it('lets only the owner of the account create a key with the seal scope', async () => {
+      const acct = await approved(1);
+      const admin = await member(acct.id, 'admin', 'Admin');
+      for (const scopes of [['seal'], ['envelopes', 'seal']] as const) {
+        const refused = await createApiKey(sql, {
+          workspaceId: acct.id,
+          name: 'Not mine to make',
+          createdBy: admin.id,
+          scopes: [...scopes],
+        }).then(
+          () => null,
+          (err: unknown) => err,
+        );
+        expect(refused).toBeInstanceOf(AppError);
+        expect(refused).toMatchObject({ code: 'FORBIDDEN', field: 'scopes' });
+        expect((refused as AppError).message).toContain('owner of the account');
+      }
+      const [count] = await sql<{ n: number }[]>`
+        select count(*)::int as n from app_api_keys where workspace_id = ${acct.id}`;
+      expect(count?.n).toBe(1);
+      // An admin still creates keys for the envelope API.
+      const plain = await createApiKey(sql, {
+        workspaceId: acct.id,
+        name: 'Envelopes',
+        createdBy: admin.id,
+      });
+      expect(plain.scopes).toEqual(['envelopes']);
+    });
+
+    it('revokes the seal keys of a workspace when it moves to another account', async () => {
+      // The attack: a seal key is made in a workspace, and the workspace is then transferred
+      // to someone whose account is verified and has credits. The key, still in the hands
+      // of the old owner, would seal under the new owner's name and spend their credits.
+      const attacker = await approved(1);
+      const hosted = { mode: 'hosted' as const, freeOverrides: {} };
+      const victimUser = await member(attacker.id, 'member', 'Victim');
+      const victimWs = await createWorkspace(
+        sql,
+        { name: 'Victim Bank', userId: victimUser.id, plan: 'cloud' },
+        hosted,
+      );
+      await submitSealVerification(sql, {
+        accountId: victimWs.accountId,
+        userId: victimUser.id,
+        details: { ...DETAILS, organisationName: 'Victim Bank Limited' },
+      });
+      await decideSealVerification(sql, {
+        target: victimWs.accountId,
+        decision: 'approve',
+        decidedBy: 'ops@codevibe.example',
+      });
+      await grantSealCredits(sql, {
+        accountId: victimWs.accountId,
+        credits: 5,
+        ref: `test_${randomUUID()}`,
+      });
+      const both = await createApiKey(sql, {
+        workspaceId: attacker.id,
+        name: 'Both scopes',
+        createdBy: attacker.owner.id,
+        scopes: ['envelopes', 'seal'],
+      });
+      const envelopesOnly = await createApiKey(sql, {
+        workspaceId: attacker.id,
+        name: 'CI',
+        createdBy: attacker.owner.id,
+      });
+      expect((await ask(attacker.key.key)).status).toBe(200);
+
+      const offer = await startTransfer(
+        sql,
+        {
+          workspaceId: attacker.id,
+          actor: { userId: attacker.owner.id, role: 'owner' },
+          email: victimUser.email,
+          previousOwnerStays: true,
+          now: NOW,
+        },
+        hosted,
+      );
+      const outcome = await acceptTransfer(
+        sql,
+        { transferId: offer.id, user: victimUser, confirmedBy: 'password', now: NOW },
+        hosted,
+      );
+      expect(outcome.accountId).toBe(victimWs.accountId);
+      // The new owner is told, and the audit log has it.
+      expect(outcome.sealKeysRevoked).toBe(2);
+      const history = await transferHistory(sql, attacker.id, new Date(NOW.getTime() + 1000));
+      expect(history[0]).toMatchObject({
+        action: 'workspace.transfer_accepted',
+        data: { sealKeysRevoked: 2 },
+      });
+
+      // The keys the old owner still holds do nothing any more.
+      for (const key of [attacker.key.key, both.key]) {
+        const after = await ask(key);
+        expect(after.status).toBe(401);
+        expect(await resolveApiKey(sql, key)).toBeNull();
+      }
+      expect(await sealCreditBalance(sql, victimWs.accountId)).toBe(5);
+      expect(
+        await sql`select 1 from app_seal_log where account_id = ${victimWs.accountId}`,
+      ).toHaveLength(0);
+      // A key for the envelope API only stays with the workspace, as before.
+      expect((await resolveApiKey(sql, envelopesOnly.key))?.scopes).toEqual(['envelopes']);
+
+      // The new owner, who owns the account now, makes a seal key of their own.
+      const fresh = await createApiKey(sql, {
+        workspaceId: attacker.id,
+        name: 'Seal',
+        createdBy: victimUser.id,
+        scopes: ['seal'],
+      });
+      expect((await ask(fresh.key)).status).toBe(200);
+      expect(await sealCreditBalance(sql, victimWs.accountId)).toBe(4);
+      // The previous owner, now an admin of the workspace, cannot.
+      await expect(
+        createApiKey(sql, {
+          workspaceId: attacker.id,
+          name: 'Back door',
+          createdBy: attacker.owner.id,
+          scopes: ['seal'],
+        }),
+      ).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    });
+  });
+
+  describe('migration 0026', () => {
+    it('adds columns only: a view on the seal log and the release before keep working', async () => {
+      const old = `web_seal_upgrade_${process.pid}_${Date.now()}`;
+      await admin.unsafe(`create schema ${old}`);
+      const db = postgres(url!, { max: 2, onnotice: () => {}, connection: { search_path: old } });
+      try {
+        // A database as the release before left it: everything up to 0025.
+        await migrateSignServer(db);
+        await db`create table app_migrations (
+          name text primary key, applied_at timestamptz not null default now())`;
+        const at = appMigrations.findIndex((m) => m.name === '0026_seal_service_attributes');
+        expect(at).toBeGreaterThan(0);
+        for (const migration of appMigrations.slice(0, at)) {
+          await db.unsafe(migration.sql);
+          await db`insert into app_migrations (name) values (${migration.name})`;
+        }
+        const userId = randomUUID();
+        await db`insert into auth_users (id, name, email)
+          values (${userId}, 'Old', ${`old-${userId.slice(0, 6)}@example.com`})`;
+        const ws = await createWorkspace(
+          db,
+          { name: 'Old', userId },
+          { mode: 'hosted', freeOverrides: {} },
+        );
+        // What the release before wrote: the columns of its insert. Two accounts could
+        // log the same digest then, so the old rows hold duplicates.
+        const oldInsert = (digest: string, sealedFor: string) => db`
+          insert into app_seal_log (id, account_id, request_id, digest, sealed_for,
+            certificate_sha256, signature, billed, logged_at)
+          values (${`seal_${randomUUID()}`}, ${ws.accountId}, ${randomUUID()}, ${digest},
+            ${sealedFor}, ${CERTIFICATE_SHA}, 'AAAA', true, ${NOW})`;
+        const legacy = hash('attributes a caller built');
+        await oldInsert(legacy, 'Acme');
+        await oldInsert(legacy, 'Somebody Else');
+        // The private admin dashboard reads the log through views like these.
+        await db.unsafe(`
+          create view admin_seal_log as
+            select id, account_id, digest, sealed_for, logged_at from app_seal_log;
+          create view admin_seal_log_all as select * from app_seal_log;`);
+
+        // The upgrade runs with the views in place.
+        expect(await migrateAll(db)).toContain('app/0026_seal_service_attributes');
+
+        // The views still answer, with the columns they had.
+        const viewed = await db`select * from admin_seal_log order by sealed_for`;
+        expect(viewed.map((row) => [row.digest, row.sealed_for])).toEqual([
+          [legacy, 'Acme'],
+          [legacy, 'Somebody Else'],
+        ]);
+        expect(Object.keys((await db`select * from admin_seal_log_all limit 1`)[0]!)).toContain(
+          'digest',
+        );
+        // No column was renamed or dropped.
+        const columns = await db<{ column_name: string }[]>`
+          select column_name from information_schema.columns
+          where table_schema = ${old} and table_name = 'app_seal_log'`;
+        expect(columns.map((c) => c.column_name).sort()).toEqual([
+          'account_id',
+          'api_key_id',
+          'billed',
+          'certificate_sha256',
+          'digest',
+          'document_digest',
+          'id',
+          'logged_at',
+          'named_customer',
+          'request_id',
+          'sealed_for',
+          'signature',
+          'signed_attributes',
+        ]);
+
+        // The release before, still running during a rolling deploy, writes and reads as it did.
+        const during = hash('sealed by the old release after the upgrade');
+        await oldInsert(during, 'Acme');
+        await oldInsert(during, 'Acme');
+        expect(
+          await db`select id, sealed_for, logged_at from app_seal_log
+            where digest = ${during} order by logged_at desc limit 1`,
+        ).toHaveLength(1);
+
+        // The new release logs beside the old rows, and "digest" means the same in both.
+        const store = postgresSealStore(db);
+        const [key] = await db<{ id: string }[]>`
+          insert into app_api_keys (id, workspace_id, name, key_hash, prefix, scopes)
+          values (${`key_${randomUUID()}`}, ${ws.id}, 'Seal', ${hash(randomUUID())}, 'cvs_',
+            ${['seal']})
+          returning id`;
+        const seal = {
+          sealId: `seal_${randomUUID()}`,
+          accountId: ws.accountId,
+          apiKeyId: key!.id,
+          requestId: randomUUID(),
+          digest: hash('a document'),
+          sealedFor: 'Old',
+          namedCustomer: null,
+          certificateSha256: CERTIFICATE_SHA,
+          signedAttributes: 'AAAA',
+          signedDigest: hash('the attributes the service built'),
+          signature: 'AAAA',
+          charge: false,
+        };
+        expect((await store.record(seal, NOW)).outcome).toBe('recorded');
+        // A view keeps the columns it was made with, and reads the new line through them.
+        const [seen] = await db`select digest, sealed_for from admin_seal_log_all
+          where id = ${seal.sealId}`;
+        expect(seen).toEqual({ digest: seal.signedDigest, sealed_for: 'Old' });
+        const [row] = await db`select digest, document_digest from app_seal_log
+          where id = ${seal.sealId}`;
+        expect(row).toEqual({ digest: seal.signedDigest, document_digest: seal.digest });
+        expect(await store.findBySignedDigest(seal.signedDigest)).toMatchObject({
+          sealId: seal.sealId,
+        });
+        // Nobody is named from a seal logged before: those could be logged by anyone.
+        expect(await store.findBySignedDigest(legacy)).toBeNull();
+        expect(await store.findBySignedDigest(during)).toBeNull();
+        // An old row whose requestId comes back is recognised as one.
+        const [oldRow] = await db<{ request_id: string }[]>`
+          select request_id from app_seal_log where digest = ${legacy} limit 1`;
+        expect(await store.findRequest(ws.accountId, oldRow!.request_id)).toMatchObject({
+          digest: null,
+          signedAttributes: null,
+        });
+      } finally {
+        await db.end();
+        await admin.unsafe(`drop schema ${old} cascade`);
+      }
     });
   });
 
@@ -531,25 +848,26 @@ describe.skipIf(!url)('the seal service against PostgreSQL', () => {
       }
       expect(await sealCreditBalance(sql, acct.accountId)).toBe(0);
       const rows = await sql<
-        { billed: boolean; sealed_for: string; sealed_through: string | null }[]
+        { billed: boolean; sealed_for: string; named_customer: string | null; digest: string }[]
       >`
-        select billed, sealed_for, sealed_through from app_seal_log
+        select billed, sealed_for, named_customer, digest from app_seal_log
         where account_id = ${acct.accountId}
-        order by sealed_for`;
+        order by named_customer nulls first`;
       expect(rows.map((row) => row.billed)).toEqual([false, false, false]);
-      expect(rows.map((row) => [row.sealed_for, row.sealed_through])).toEqual([
+      // Every seal is for the verified account. The customer it named is kept beside it.
+      expect(rows.map((row) => [row.sealed_for, row.named_customer])).toEqual([
         ['Hrvibe', null],
         ['Hrvibe', null],
-        ['Utazzo World', 'Hrvibe'],
+        ['Hrvibe', 'Utazzo World'],
       ]);
-      // The verify page names the customer and the platform it was sealed through.
-      const [customer] = await sql<{ signed_digest: string }[]>`
-        select signed_digest from app_seal_log
-        where account_id = ${acct.accountId} and sealed_for = 'Utazzo World'`;
-      expect(await service().lookup(customer!.signed_digest)).toMatchObject({
-        sealedFor: 'Utazzo World',
-        sealedThrough: 'Hrvibe',
+      // The verify page names the verified account and never the customer.
+      const found = await service().lookup(rows[2]!.digest);
+      expect(found).toEqual({
+        sealId: expect.any(String),
+        sealedFor: 'Hrvibe',
+        sealedAt: expect.any(String),
       });
+      expect(JSON.stringify(found)).not.toContain('Utazzo');
       expect(await sealCreditHistory(sql, acct.accountId)).toEqual([]);
 
       // An internal account is not decided on like a customer.

@@ -18,10 +18,18 @@ service was not yet open to customers, so nobody else is affected.
 
 ### Security: the Codevibe seal service
 
-- A seal is always in the name of the verified organisation of the account. A request that
-  names anybody else in `sealedFor` is refused. Only Codevibe's own platform accounts may name
-  the customer they seal for, and the verify page then names both: "Sealed by Codevibe for
-  Acme Ltd, through Hrvibe".
+- A seal is always in the name of the verified organisation of the account, and the verify
+  page names only that: "Sealed by Codevibe for Acme Ltd on 5 Dec 2026". A request that names
+  anybody else in `sealedFor` is refused, and so are invisible format characters in a name.
+- Only the owner of an account can create an API key with the seal scope, and such keys are
+  revoked when a workspace is transferred to another account. The new owner is told how many
+  were revoked.
+- `POST /v1/verify` and `GET /v1/verify/{sha256}` answer `origin`: `envelope`, `service` or
+  `unknown`. `valid` means the seal is intact and made with the server's certificate; only
+  `origin: envelope` means the file is one of the server's own documents.
+- A server that seals through the service checks the answer more closely: the signed
+  attributes must be exactly the DER of a seal, and their signing time within ten minutes of
+  the server's own clock.
 - The service no longer signs a digest the caller picks. A request carries `documentDigest`,
   the SHA-256 of the document bytes; the service builds the signed attributes of the seal
   itself, with its own signing time, signs them and returns them as `signedAttributes`. The
@@ -41,8 +49,11 @@ service was not yet open to customers, so nobody else is affected.
   for document signing only (`CA:FALSE`, `digitalSignature` and `nonRepudiation`,
   `documentSigning`). It writes the new file next to the old one, prints the fingerprint and
   changes nothing else. The old certificate stays trusted through
-  `SEAL_PREVIOUS_CERTIFICATES_PATH`, so files already sealed stay valid. See "Reissue the seal
-  certificate" in `deploy/README.md`.
+  `SEAL_PREVIOUS_CERTIFICATES_PATH`, so files already sealed stay valid: the command writes
+  the full list of previous certificates, with every entry the install already has. See
+  "Reissue the seal certificate" in `deploy/README.md`.
+- `deploy/README.md` says why `TRUST_PROXY` must stay on for the rate limits per address, and
+  what changes when a CDN is put in front.
 - A server that pins the service's certificate can also pin the earlier ones:
   `previousCertificates` in `codevibeSealer`, or `CODEVIBE_SEAL_PREVIOUS_CERTIFICATES_BASE64`.
 

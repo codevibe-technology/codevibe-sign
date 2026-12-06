@@ -13,7 +13,7 @@ interface LogRow {
   request_id: string;
   document_digest: string | null;
   sealed_for: string;
-  sealed_through: string | null;
+  named_customer: string | null;
   certificate_sha256: string;
   signed_attributes: string | null;
   signature: string;
@@ -26,7 +26,7 @@ const toEntry = (row: LogRow): SealLogEntry => ({
   requestId: row.request_id,
   digest: row.document_digest,
   sealedFor: row.sealed_for,
-  sealedThrough: row.sealed_through,
+  namedCustomer: row.named_customer,
   certificateSha256: row.certificate_sha256,
   signedAttributes: row.signed_attributes,
   signature: row.signature,
@@ -45,7 +45,7 @@ export function postgresSealStore(sql: postgres.Sql): SealStore {
   ) => {
     const [row] = await on<LogRow[]>`
       select id, account_id, request_id::text as request_id, document_digest, sealed_for,
-        sealed_through, certificate_sha256, signed_attributes, signature, logged_at
+        named_customer, certificate_sha256, signed_attributes, signature, logged_at
       from app_seal_log where account_id = ${accountId} and request_id = ${requestId}`;
     return row ? toEntry(row) : null;
   };
@@ -110,18 +110,18 @@ export function postgresSealStore(sql: postgres.Sql): SealStore {
         return await sql.begin(async (tx) => {
           const [row] = await tx<LogRow[]>`
             insert into app_seal_log (
-              id, account_id, api_key_id, request_id, document_digest, signed_digest,
-              signed_attributes, sealed_for, sealed_through, certificate_sha256, signature,
+              id, account_id, api_key_id, request_id, document_digest, digest,
+              signed_attributes, sealed_for, named_customer, certificate_sha256, signature,
               billed, logged_at
             ) values (
               ${seal.sealId}, ${seal.accountId}, ${seal.apiKeyId}, ${seal.requestId},
               ${seal.digest}, ${seal.signedDigest}, ${seal.signedAttributes}, ${seal.sealedFor},
-              ${seal.sealedThrough}, ${seal.certificateSha256}, ${seal.signature},
+              ${seal.namedCustomer}, ${seal.certificateSha256}, ${seal.signature},
               ${seal.charge}, ${now}
             )
             on conflict do nothing
             returning id, account_id, request_id::text as request_id, document_digest,
-              sealed_for, sealed_through, certificate_sha256, signed_attributes, signature,
+              sealed_for, named_customer, certificate_sha256, signed_attributes, signature,
               logged_at`;
           if (!row) {
             const entry = await findRequest(tx, seal.accountId, seal.requestId);
@@ -146,16 +146,13 @@ export function postgresSealStore(sql: postgres.Sql): SealStore {
     },
 
     async findBySignedDigest(signedDigest) {
-      const [row] = await sql<
-        { id: string; sealed_for: string; sealed_through: string | null; logged_at: Date }[]
-      >`
-        select id, sealed_for, sealed_through, logged_at from app_seal_log
-        where signed_digest = ${signedDigest} and signed_attributes is not null`;
+      const [row] = await sql<{ id: string; sealed_for: string; logged_at: Date }[]>`
+        select id, sealed_for, logged_at from app_seal_log
+        where digest = ${signedDigest} and signed_attributes is not null`;
       return row
         ? {
             sealId: row.id,
             sealedFor: row.sealed_for,
-            ...(row.sealed_through ? { sealedThrough: row.sealed_through } : {}),
             sealedAt: row.logged_at.toISOString(),
           }
         : null;

@@ -45,6 +45,10 @@ charged twice.
 In **Settings, API keys**, create a key and tick **Codevibe seal**. A key with only this scope
 can ask for seals and nothing else: it cannot read or send envelopes. Keep it like a password.
 
+Only the owner of the account can create a key with this scope, because it seals in the name
+of the account and uses its seal credits. If a workspace is transferred to another account,
+its seal keys are revoked at that moment; the new owner creates new ones.
+
 ## 4. Point your server at the service
 
 With the Docker image or `npx @codevibe_technology/sign-server start`, set:
@@ -93,6 +97,10 @@ What a refusal means:
 | `403 suspended`        | Sealing is switched off for the account. Write to hello@codevibe.in.                                             |
 | `429 rate_limited`     | Too many requests. Your server waits and tries again.                                                            |
 | `503 seal_unavailable` | The service cannot seal right now. Your server tries again.                                                      |
+
+A seal can take a second longer than usual: if the same document digest was sealed in the
+very same second under another request, the service waits for the next second and then seals
+yours, so each seal has a time of its own.
 
 The reason is written to your server's log with each failed try. The API key is never logged.
 

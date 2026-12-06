@@ -29,7 +29,12 @@ export function describeTransferStep(step: TransferStep): string {
         step.data.previousOwner === 'left'
           ? 'The previous owner left.'
           : 'The previous owner is now an admin.';
-      return `${who} accepted, and the workspace moved to their account. ${previous}${billing}`;
+      const keys = Number(step.data.sealKeysRevoked ?? 0);
+      const seal =
+        keys > 0
+          ? ` ${keys === 1 ? 'One API key with the Codevibe seal scope was revoked' : `${keys} API keys with the Codevibe seal scope were revoked`}, because the seal is in the name of an account.`
+          : '';
+      return `${who} accepted, and the workspace moved to their account. ${previous}${billing}${seal}`;
     }
     case 'workspace.transfer_declined':
       return `${who} declined the transfer. Nothing changed.`;

@@ -53,8 +53,11 @@ const line = (max: number) =>
     .transform((value) => value.replace(/\s+/g, ' ').trim())
     .pipe(z.string().max(max, `Keep this under ${max} characters`));
 
-/** No control characters: these names are printed on the public verify page. */
-const printable = (value: string) => !/\p{Cc}/u.test(value);
+/**
+ * No control characters and no invisible format characters (direction overrides, zero-width
+ * marks): these names are printed on the public verify page.
+ */
+const printable = (value: string) => !/[\p{Cc}\p{Cf}]/u.test(value);
 
 export const sealVerificationShape = {
   organisationName: line(160).pipe(
@@ -101,28 +104,23 @@ export type SealVerificationDetails = z.output<typeof sealVerificationSchema>;
 export const maskTaxId = (value: string) =>
   value.length <= 4 ? value : `${'•'.repeat(value.length - 4)}${value.slice(-4)}`;
 
-/** "Acme Ltd", or "Acme Ltd, through Hrvibe" when a verified platform sealed for its customer. */
-export function sealedForName(seal: { sealedFor: string; sealedThrough?: string | null }): string {
-  return seal.sealedThrough ? `${seal.sealedFor}, through ${seal.sealedThrough}` : seal.sealedFor;
-}
-
 /**
- * "Sealed by Codevibe for Acme Ltd on 5 Dec 2026": the line of the public verify page, with
- * the date from the seal log. A seal a platform asked for names both, "for Acme Ltd, through
- * Hrvibe, on 5 Dec 2026", so the line always ends at an account Codevibe verified.
+ * The line of the public verify page for a seal made through the service, with the date of
+ * the seal log: "Sealed by Codevibe for Acme Ltd on 5 Dec 2026". The name is always the
+ * account Codevibe verified, never text a caller sent: a customer a platform named for the
+ * seal stays in the seal log and is not shown.
  */
 export function sealedByLine(
-  seal: { sealedFor: string; sealedThrough?: string | null; sealedAt: string },
+  seal: { sealedFor: string; sealedAt: string },
   timeZone = 'UTC',
 ): string {
-  const { sealedAt } = seal;
   const date = new Intl.DateTimeFormat('en-GB', {
     day: 'numeric',
     month: 'short',
     year: 'numeric',
     timeZone,
-  }).format(new Date(sealedAt));
-  return `Sealed by Codevibe for ${sealedForName(seal)}${seal.sealedThrough ? ',' : ''} on ${date}`;
+  }).format(new Date(seal.sealedAt));
+  return `Sealed by Codevibe for ${seal.sealedFor} on ${date}`;
 }
 
 export const SEAL_STATUS_TEXT: Record<SealVerificationStatus, { label: string; text: string }> = {

@@ -43,7 +43,15 @@ client address.
 <div class="api-field">
 <p class="api-field__head"><code class="api-field__name">valid</code> <span class="api-field__type">boolean</span></p>
 
-The file is exactly what this server sealed, unchanged since.
+The seal is intact, covers the whole file and was made with this server's seal certificate or one it trusts. It does not by itself mean the file is one of this server's documents; see `origin`.
+
+</div>
+<div class="api-field">
+<p class="api-field__head"><code class="api-field__name">origin</code> <span class="api-field__type">string</span></p>
+
+Where a valid file comes from. `envelope`: this server holds the envelope the file was sealed for, and `envelope` is set. `service`: the seal was made through this server's seal service for another server, and `serviceSeal` is set. `unknown`: the seal is intact and nothing more is known; do not present the file as a document of this server. Always `unknown` when `valid` is false.
+
+<p class="api-field__meta">One of <code>envelope</code> <code>service</code> <code>unknown</code></p>
 
 </div>
 <div class="api-field">
@@ -400,13 +408,7 @@ Only on a server that runs a seal service, only for a file the server was given 
 <div class="api-field">
 <p class="api-field__head"><code class="api-field__name">sealedFor</code> <span class="api-field__type">string</span></p>
 
-The organisation the file was sealed for.
-
-</div>
-<div class="api-field">
-<p class="api-field__head"><code class="api-field__name">sealedThrough</code> <span class="api-field__type">string</span></p>
-
-The verified account that asked for the seal, when `sealedFor` is its customer and not itself a verified account. Show both names.
+The organisation the file was sealed for: the verified account that asked for the seal.
 
 </div>
 <div class="api-field">
@@ -432,6 +434,7 @@ The verified account that asked for the seal, when `sealedFor` is its customer a
 ```json [PublicVerification]
 {
   "valid": true,
+  "origin": "envelope",
   "reason": null,
   "sha256": "1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d",
   "checks": {
@@ -521,7 +524,12 @@ The verified account that asked for the seal, when `sealedFor` is its customer a
 
 <p class="api-route"><span class="api-method" data-method="post">POST</span><code>/v1/verify</code></p>
 
-Upload a PDF to learn whether it is exactly a document this server sealed. The file is
+Upload a PDF to learn whether its seal is intact and was made with this server's seal
+certificate, and where the file comes from. `valid` says the seal checks out. `origin`
+says what the server knows beyond that: `envelope` when it holds the envelope the file
+was sealed for, `service` when the seal was made through its seal service for another
+server, `unknown` otherwise. Only `origin: envelope` means the file is one of this
+server's own documents. The file is
 read in memory, checked against the server's seal certificate and dropped: nothing
 about it is stored. Send it as a multipart upload in a form field named `file`, or as
 the raw body with `Content-Type: application/pdf`.
@@ -645,6 +653,7 @@ func main() {
 ```json [200 OK]
 {
   "valid": true,
+  "origin": "envelope",
   "reason": null,
   "sha256": "1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d",
   "checks": {
@@ -847,6 +856,7 @@ func main() {
 ```json [200 OK]
 {
   "valid": true,
+  "origin": "envelope",
   "reason": null,
   "sha256": "1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d",
   "checks": {

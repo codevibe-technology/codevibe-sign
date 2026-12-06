@@ -58,7 +58,11 @@ export function AcceptTransfer({
         ...(confirm === 'password' ? { password } : {}),
       });
       if (result.ok) {
-        toast.success(`${transfer.workspaceName} is now yours`);
+        toast.success(
+          result.data.sealKeysRevoked > 0
+            ? `${transfer.workspaceName} is now yours. ${result.data.sealKeysRevoked === 1 ? 'Its API key' : 'Its API keys'} with the Codevibe seal scope ${result.data.sealKeysRevoked === 1 ? 'was' : 'were'} revoked: create a new one in Settings, API keys if this workspace should seal.`
+            : `${transfer.workspaceName} is now yours`,
+        );
         router.push(`/dashboard/${result.data.slug}`);
         return;
       }

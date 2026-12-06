@@ -6,7 +6,7 @@ import type {
   RecipientStatus,
 } from '@codevibe_technology/sign-core';
 import type { PublicVerification } from '@codevibe_technology/sign-server';
-import { sealedByLine, sealedForName } from '@/lib/seal-service';
+import { sealedByLine } from '@/lib/seal-service';
 import { verifySummary, type VerifyOutcome } from './pdf';
 
 export interface EvidenceRecipient {
@@ -47,7 +47,12 @@ export interface SealedEvidence {
  */
 export function pageOutcome(result: PublicVerification): VerifyOutcome & {
   evidence: SealedEvidence | null;
-  serviceSeal: { sealedFor: string; sealedAt: string; line: string } | null;
+  serviceSeal: {
+    /** The verified account the seal was made for. */
+    sealedFor: string;
+    sealedAt: string;
+    line: string;
+  } | null;
 } {
   // Only for a file that checked out, and never beside an envelope of this site: the log
   // alone says nothing about the bytes in hand.
@@ -93,7 +98,11 @@ export function pageOutcome(result: PublicVerification): VerifyOutcome & {
       : null,
     serviceSeal:
       service && line
-        ? { sealedFor: sealedForName(service), sealedAt: service.sealedAt, line }
+        ? {
+            sealedFor: service.sealedFor,
+            sealedAt: service.sealedAt,
+            line,
+          }
         : null,
   };
 }

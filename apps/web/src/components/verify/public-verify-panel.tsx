@@ -57,7 +57,11 @@ export interface PublicOutcome {
    * The file was sealed on another server through the Codevibe seal service. `line` is all
    * the page says about it: "Sealed by Codevibe for <name> on <date>".
    */
-  serviceSeal?: { sealedFor: string; sealedAt: string; line: string } | null;
+  serviceSeal?: {
+    sealedFor: string;
+    sealedAt: string;
+    line: string;
+  } | null;
 }
 
 const ROLE_LABELS: Record<RecipientRole, string> = {

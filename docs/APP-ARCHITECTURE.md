@@ -785,14 +785,29 @@ key. Elsewhere every route below answers 404.
   attributes with a chosen time. Seals the install makes for its own envelopes carry no
   signing-time attribute, so the two kinds can never be the same signed bytes.
 - **Who it is for.** Always the verified `organisation_name` of the account. A request that
-  names anybody else is refused with a 400 that says so. Only an internal account may name
-  its customer in `sealedFor`; the log then keeps the account's own name in `sealed_through`
-  and the verify page prints both.
+  names anybody else is refused with a 400 that says so, as are control and format characters
+  (`\p{Cc}`, `\p{Cf}`). Only an internal account may name its customer in `sealedFor`; the
+  seal is still for the account (`sealed_for`), and the customer's name is kept in
+  `named_customer` for Codevibe's own records. It is in no public answer: the verify page and
+  `serviceSeal` name the verified account only.
+- **Who holds a key.** Only the owner of the account may create a key with the `seal` scope
+  (`createApiKey`). When a workspace transfer is accepted, the live keys of the workspace
+  that carry the `seal` scope are revoked in the same transaction (`revokeSealKeys`), the
+  count goes into the `workspace.transfer_accepted` audit entry and the new owner is told.
+  Keys for the envelope API only stay with the workspace, as before.
+- **The same digest in the same second.** Two requests that seal one digest in one second
+  would get the same signed attributes, and the log keeps one line per set of attributes. The
+  one that comes second waits for the next second on the server and signs again, at most
+  three tries, then answers `503` with `Retry-After: 2`. No caller is turned away because
+  another one sealed the same digest.
 - **Records** (`SealStore`). `postgresSealStore` for the app, `memorySealStore` for unit tests.
   Migration `0025_seal_service` adds `scopes` to API keys (old keys get `envelopes`),
   `app_seal_accounts` (verification, `internal`), `app_seal_credits`, `app_seal_credit_ledger`
-  and `app_seal_log` (unique per account and request id). `0026_seal_service_attributes` gives
-  the log `document_digest`, `signed_attributes`, `signed_digest` and `sealed_through`.
+  and `app_seal_log` (unique per account and request id). `0026_seal_service_attributes` only
+  adds columns to the log: `document_digest`, `signed_attributes` and `named_customer`. The
+  `digest` column keeps its name and meaning, the SHA-256 the signature was made over (now the
+  SHA-256 of the signed attributes the service built), so views of the admin dashboard on the
+  table and the release before keep working during a rolling deploy.
 - **Key** (`server/seal/key.ts`). The same `SEAL_P12_PATH` and `SEAL_PASSPHRASE` the sign server
   seals with, opened once per process through `p12Signer().sealDocumentDigest`, which builds
   and signs the attributes; there is no call that signs a digest as it is. Nothing returns or

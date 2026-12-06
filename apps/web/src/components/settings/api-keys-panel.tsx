@@ -105,7 +105,7 @@ export function ApiKeysPanel({
                   <p className="truncate font-medium">{key.name}</p>
                   <p className="text-sm text-muted">
                     <code>{key.prefix}…</code>
-                    {sealScope && key.scopes?.includes('seal')
+                    {key.scopes?.includes('seal')
                       ? key.scopes.includes('envelopes')
                         ? ' · envelopes and seal'
                         : ' · seal only'

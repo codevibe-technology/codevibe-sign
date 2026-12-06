@@ -4,7 +4,8 @@ import type { PdfContent, PublicVerification } from './types';
 
 export interface VerifyClient {
   /**
-   * Uploads a PDF and says whether it is exactly a document the server sealed. The answer is
+   * Uploads a PDF and says whether its seal is intact and made with the server's certificate
+   * (`valid`), and whether it is one of the server's own documents (`origin`). The answer is
    * a result either way; only a file that cannot be a PDF at all is refused with an error.
    */
   pdf(content: PdfContent, options?: RequestOptions): Promise<PublicVerification>;

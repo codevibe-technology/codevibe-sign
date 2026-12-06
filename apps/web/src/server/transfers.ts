@@ -4,6 +4,7 @@ import { PLAN_NAMES, limitsFor, planPagePath, type Plan, type PlanSettings } fro
 import type { Role } from '@/lib/roles';
 import type { TransferStep } from '@/lib/transfers';
 import { accountOfUser, lockAccountOfUser } from './accounts';
+import { revokeSealKeys } from './api-keys';
 import { recordAudit } from './billing/audit';
 import { randomId } from './crypto';
 import { AppError } from './errors';
@@ -423,12 +424,19 @@ export interface TransferOutcome {
   accountId: string;
   /** Billing admins of the workspace who became members: they paid for the old account. */
   billingAdminsChanged: number;
+  /**
+   * API keys with the seal scope that were revoked: they sealed in the previous account's
+   * name. The new owner creates new ones if the workspace should seal.
+   */
+  sealKeysRevoked: number;
 }
 
 /**
  * Moves the workspace to the account of the person it was offered to. Its documents,
  * templates, members, API keys and webhooks go with it; the plan, eSign credits,
- * subscription and invoices stay with the account that paid for them. The recipient becomes
+ * subscription and invoices stay with the account that paid for them. API keys with the
+ * seal scope are the exception: they are revoked, because the Codevibe seal is in the name
+ * of an account and paid from its credits, and neither moves with a workspace. The recipient becomes
  * an owner, and the previous owner an admin unless they chose to leave. Billing admins become
  * members, because what they were trusted with was the previous account's money.
  */
@@ -510,6 +518,8 @@ export async function acceptTransfer(
       where workspace_id = ${row.workspace_id} and role = 'billing'
         and accepted_at is null and revoked_at is null`;
 
+    const sealKeysRevoked = await revokeSealKeys(tx, row.workspace_id, now);
+
     await tx`update app_workspace_transfers
       set status = 'accepted', decided_at = ${now}, decided_by = ${input.user.id},
         to_user_id = ${input.user.id}, to_account_id = ${account.id}
@@ -526,10 +536,11 @@ export async function acceptTransfer(
         confirmedBy: input.confirmedBy,
         previousOwner: row.previous_owner_stays ? 'admin' : 'left',
         billingAdminsChanged: demoted.length,
+        sealKeysRevoked,
       },
       ip: input.ip ?? null,
     });
-    return { accountId: account.id, billingAdminsChanged: demoted.length };
+    return { accountId: account.id, billingAdminsChanged: demoted.length, sealKeysRevoked };
   });
   return { ...outcome, transfer: (await getTransfer(sql, input.transferId, now))! };
 }

@@ -60,7 +60,6 @@ export function memorySealStore() {
         ? {
             sealId: entry.sealId,
             sealedFor: entry.sealedFor,
-            ...(entry.sealedThrough ? { sealedThrough: entry.sealedThrough } : {}),
             sealedAt: entry.loggedAt.toISOString(),
           }
         : null;

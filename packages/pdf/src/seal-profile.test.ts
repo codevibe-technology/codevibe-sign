@@ -268,7 +268,8 @@ describe('seal providers', () => {
 
   it('seals a document digest sent from elsewhere with attributes it builds itself', async () => {
     const holder = p12Signer({ p12: identity.p12, passphrase: identity.passphrase });
-    const signingTime = new Date('2026-12-06T08:30:00.000Z');
+    // The key holder's clock: a signer may only be a few minutes off the machine that seals.
+    const signingTime = new Date(Math.floor(Date.now() / 1000) * 1000 - 90_000);
 
     // A server without the key seals through one that has it, sending the document digest.
     const sent: Uint8Array[] = [];
@@ -437,6 +438,187 @@ describe('seal providers', () => {
       option: 'signer',
       reason: 'signature_mismatch',
     });
+  });
+
+  it('refuses signed attributes in any form but the one a seal has', async () => {
+    const holder = p12Signer({ p12: identity.p12, passphrase: identity.passphrase });
+    const { asn1 } = forge;
+    const U = asn1.Class.UNIVERSAL;
+    const T = asn1.Type;
+    const OIDS = {
+      contentType: '1.2.840.113549.1.9.3',
+      messageDigest: '1.2.840.113549.1.9.4',
+      signingTime: '1.2.840.113549.1.9.5',
+    };
+    type Node = forge.asn1.Asn1;
+    const bytes = (node: Node) => Buffer.from(asn1.toDer(node).getBytes(), 'binary');
+    const attributeOf = (set: Node, oid: string) =>
+      (set.value as Node[]).find(
+        (entry) => asn1.derToOid((entry.value as Node[])[0]!.value as string) === oid,
+      )!;
+    const valuesOf = (set: Node, oid: string) => (attributeOf(set, oid).value as Node[])[1]!;
+    const sorted = (set: Node) => {
+      (set.value as Node[]).sort((a, b) => Buffer.compare(bytes(a), bytes(b)));
+      return set;
+    };
+    const time = (type: number, text: string) => asn1.create(U, type, false, text);
+    const withTime = (set: Node, value: Node) => {
+      valuesOf(set, OIDS.signingTime).value = [value];
+      return sorted(set);
+    };
+    const octets = (fill: number) =>
+      asn1.create(U, T.OCTETSTRING, false, String.fromCharCode(fill).repeat(32));
+    const minutes = (n: number) => new Date(Date.now() + n * 60_000);
+
+    // Each case changes honest attributes into something a wrong, broken or hostile signer
+    // could answer with, signed by the real key, so only the attribute checks can refuse it.
+    const cases: [string, (set: Node) => Node | Buffer][] = [
+      [
+        'two message digest values, the right one first',
+        (set) => {
+          (valuesOf(set, OIDS.messageDigest).value as Node[]).push(octets(0x41));
+          return sorted(set);
+        },
+      ],
+      [
+        'a second message digest attribute',
+        (set) => {
+          (set.value as Node[]).push(
+            asn1.create(U, T.SEQUENCE, true, [
+              asn1.create(U, T.OID, false, asn1.oidToDer(OIDS.messageDigest).getBytes()),
+              asn1.create(U, T.SET, true, [octets(0x41)]),
+            ]),
+          );
+          return sorted(set);
+        },
+      ],
+      [
+        'a content type that is not id-data',
+        (set) => {
+          valuesOf(set, OIDS.contentType).value = [
+            asn1.create(U, T.OID, false, asn1.oidToDer('1.2.840.113549.1.7.2').getBytes()),
+          ];
+          return sorted(set);
+        },
+      ],
+      [
+        'a signing time in 2001',
+        (set) =>
+          withTime(set, time(T.UTCTIME, asn1.dateToUtcTime(new Date('2001-01-01T00:00:00Z')))),
+      ],
+      [
+        'a signing time in 2049',
+        (set) =>
+          withTime(set, time(T.UTCTIME, asn1.dateToUtcTime(new Date('2049-01-01T00:00:00Z')))),
+      ],
+      [
+        'a signing time eleven minutes ago',
+        (set) => withTime(set, time(T.UTCTIME, asn1.dateToUtcTime(minutes(-11)))),
+      ],
+      [
+        'a signing time eleven minutes ahead',
+        (set) => withTime(set, time(T.UTCTIME, asn1.dateToUtcTime(minutes(11)))),
+      ],
+      [
+        'a UTCTime without seconds and with an offset',
+        (set) => {
+          // Now, written as local time in +0530 without seconds: forge reads it as a time.
+          const local = asn1.dateToUtcTime(new Date(Date.now() + 330 * 60_000)).slice(0, 10);
+          return withTime(set, time(T.UTCTIME, `${local}+0530`));
+        },
+      ],
+      [
+        'a UTCTime without seconds',
+        (set) => withTime(set, time(T.UTCTIME, `${asn1.dateToUtcTime(new Date()).slice(0, 10)}Z`)),
+      ],
+      [
+        'a GeneralizedTime before 2050',
+        (set) => withTime(set, time(T.GENERALIZEDTIME, asn1.dateToGeneralizedTime(new Date()))),
+      ],
+      [
+        'a signing time that is not a time',
+        (set) => withTime(set, asn1.create(U, T.PRINTABLESTRING, false, 'yesterday')),
+      ],
+      ['attributes out of DER set order', (set) => ((set.value as Node[]).reverse(), set)],
+      [
+        'an attribute whose SEQUENCE is context-specific',
+        (set) => {
+          attributeOf(set, OIDS.contentType).tagClass = asn1.Class.CONTEXT_SPECIFIC;
+          return sorted(set);
+        },
+      ],
+      [
+        'a value SET of the application class',
+        (set) => {
+          valuesOf(set, OIDS.signingTime).tagClass = asn1.Class.APPLICATION;
+          return sorted(set);
+        },
+      ],
+      [
+        'an outer SET that is context-specific, as it is embedded',
+        (set) => {
+          set.tagClass = asn1.Class.CONTEXT_SPECIFIC;
+          set.type = 0;
+          return set;
+        },
+      ],
+      [
+        'a length that is not minimal',
+        (set) => {
+          const der = bytes(set);
+          // One length byte more than DER uses: 0x81 nn becomes 0x82 00 nn.
+          const count = der[1]! & 0x7f;
+          expect(der[1]! & 0x80).toBe(0x80);
+          return Buffer.concat([
+            Buffer.from([0x31, 0x80 | (count + 1), 0x00]),
+            der.subarray(2, 2 + count),
+            der.subarray(2 + count),
+          ]);
+        },
+      ],
+      ['trailing bytes', (set) => Buffer.concat([bytes(set), Buffer.from([5, 0])])],
+    ];
+    for (const [what, change] of cases) {
+      const wrong: SealProvider = {
+        kind: 'remote',
+        certificateChain: () => holder.certificateChain(),
+        sign: (data) => holder.sign(data),
+        signDocumentDigest: async (sha256) => {
+          const honest = await holder.sealDocumentDigest(sha256);
+          const changed = change(
+            asn1.fromDer(Buffer.from(honest.signedAttributes).toString('binary')),
+          );
+          const signedAttributes = new Uint8Array(
+            Buffer.isBuffer(changed) ? changed : bytes(changed),
+          );
+          return { signedAttributes, signature: await holder.sign(signedAttributes) };
+        },
+      };
+      const once = await signedOnce();
+      for (const attempt of [
+        () => seal(pdf, { signer: wrong }),
+        () => countersign(once, { signer: wrong }),
+      ]) {
+        const error = await rejection(attempt());
+        expect({ what, code: error.code, details: error.details }).toEqual({
+          what,
+          code: 'SEAL_FAILED',
+          details: { option: 'signer', reason: 'signed_attributes_mismatch' },
+        });
+      }
+    }
+
+    // The honest answer, and one nine minutes off, still seal.
+    for (const signingTime of [undefined, minutes(-9), minutes(9)]) {
+      const right: SealProvider = {
+        kind: 'remote',
+        certificateChain: () => holder.certificateChain(),
+        sign: (data) => holder.sign(data),
+        signDocumentDigest: (sha256) =>
+          holder.sealDocumentDigest(sha256, signingTime ? { signingTime } : {}),
+      };
+      expect((await verifySeal(await seal(pdf, { signer: right }))).valid).toBe(true);
+    }
   });
 
   it('keeps the signing time out of a seal made with a key held here', async () => {

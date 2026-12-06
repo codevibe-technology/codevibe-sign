@@ -404,17 +404,35 @@ export function sealAttributesDer(
 
 const derOf = (node: forge.asn1.Asn1) => asn1.toDer(node).getBytes();
 
+/** How far a signer's signing time may be from this machine's clock. */
+export const SEAL_TIME_TOLERANCE_MS = 10 * 60 * 1000;
+
+/** `YYMMDDHHMMSSZ`, the one form DER allows for UTCTime; `YYYYMMDDHHMMSSZ` for the other. */
+const UTC_TIME = /^\d{12}Z$/;
+const GENERALIZED_TIME = /^\d{14}Z$/;
+
+const universal = (node: forge.asn1.Asn1 | undefined, type: number, constructed: boolean) =>
+  node !== undefined &&
+  node.tagClass === Class.UNIVERSAL &&
+  node.type === type &&
+  node.constructed === constructed &&
+  (constructed ? Array.isArray(node.value) : typeof node.value === 'string');
+
 /**
  * Reads signed attributes a signer built and refuses anything but the four a seal carries,
  * each exactly as this document and this certificate need it: content-type `id-data`, this
- * content's digest, a signing time and signing-certificate-v2 of the seal certificate.
- * Returns the attributes for embedding, byte for byte as they were signed.
+ * content's digest, a signing time and signing-certificate-v2 of the seal certificate. The
+ * signing time must be in its canonical form and within ten minutes of this machine's clock,
+ * so a signer cannot back-date or post-date a seal. In the end the attributes must be, byte
+ * for byte, the ones this library would build for that time: nothing about their encoding is
+ * left to the signer. Returns the attributes for embedding as they were signed.
  */
 function checkedSealAttributes(
   der: Uint8Array,
   certificate: forge.pki.Certificate,
   certificateBinary: string | undefined,
   contentDigest: string,
+  now: Date,
 ): forge.asn1.Asn1[] {
   const wrong = (what: string) =>
     new SignError(
@@ -422,15 +440,15 @@ function checkedSealAttributes(
       `The signer returned signed attributes that do not belong to this document: ${what}.`,
       { option: 'signer', reason: 'signed_attributes_mismatch' },
     );
+  const binary = toBinary(der);
   let node: forge.asn1.Asn1;
   try {
-    node = parseDerExact(toBinary(der));
+    node = parseDerExact(binary);
   } catch {
     throw wrong('they are not DER');
   }
-  if (node.tagClass !== Class.UNIVERSAL || node.type !== Type.SET || !Array.isArray(node.value)) {
-    throw wrong('they are not a set of attributes');
-  }
+  if (!universal(node, Type.SET, true)) throw wrong('they are not a set of attributes');
+  const entries = node.value as forge.asn1.Asn1[];
   const expected = new Map<string, string | null>([
     [OID.contentType, derOf(oid(OID.data))],
     [OID.messageDigest, derOf(octets(contentDigest))],
@@ -438,22 +456,21 @@ function checkedSealAttributes(
     [OID.signingTime, null],
   ]);
   const seen = new Set<string>();
-  for (const entry of node.value) {
-    const [type, values] = Array.isArray(entry.value) ? entry.value : [];
-    const value =
-      Array.isArray(values?.value) && values.value.length === 1 ? values.value[0] : null;
+  let signingTime: Date | null = null;
+  for (const entry of entries) {
+    if (!universal(entry, Type.SEQUENCE, true) || entry.value.length !== 2) {
+      throw wrong('an attribute is malformed');
+    }
+    const [type, values] = entry.value as forge.asn1.Asn1[];
     if (
-      entry.type !== Type.SEQUENCE ||
-      !Array.isArray(entry.value) ||
-      entry.value.length !== 2 ||
-      type?.type !== Type.OID ||
-      typeof type.value !== 'string' ||
-      values?.type !== Type.SET ||
-      !value
+      !universal(type, Type.OID, false) ||
+      !universal(values, Type.SET, true) ||
+      values!.value.length !== 1
     ) {
       throw wrong('an attribute is malformed');
     }
-    const name = asn1.derToOid(type.value);
+    const value = (values!.value as forge.asn1.Asn1[])[0]!;
+    const name = asn1.derToOid(type!.value as string);
     if (!expected.has(name) || seen.has(name)) {
       throw wrong(`attribute ${name} is not expected`);
     }
@@ -467,19 +484,41 @@ function checkedSealAttributes(
       );
     }
     if (name === OID.signingTime) {
-      const at =
-        value.tagClass === Class.UNIVERSAL && typeof value.value === 'string'
-          ? value.type === Type.UTCTIME
-            ? asn1.utcTimeToDate(value.value)
-            : value.type === Type.GENERALIZEDTIME
-              ? asn1.generalizedTimeToDate(value.value)
-              : null
+      const text = typeof value.value === 'string' ? value.value : '';
+      const at = universal(value, Type.UTCTIME, false)
+        ? UTC_TIME.test(text)
+          ? asn1.utcTimeToDate(text)
+          : null
+        : universal(value, Type.GENERALIZEDTIME, false)
+          ? GENERALIZED_TIME.test(text)
+            ? asn1.generalizedTimeToDate(text)
+            : null
           : null;
-      if (!at || Number.isNaN(at.getTime())) throw wrong('the signing time is not a time');
+      if (!at || Number.isNaN(at.getTime())) {
+        throw wrong('the signing time is not a time in DER form');
+      }
+      signingTime = at;
     }
   }
-  if (seen.size !== expected.size) throw wrong('an attribute is missing');
-  return node.value;
+  if (seen.size !== expected.size || !signingTime) throw wrong('an attribute is missing');
+  if (Math.abs(signingTime.getTime() - now.getTime()) > SEAL_TIME_TOLERANCE_MS) {
+    throw wrong(
+      `the signing time ${signingTime.toISOString()} is more than ten minutes from this machine's clock; check the clock of this machine`,
+    );
+  }
+  // Every node was checked one by one above so the message can say what is wrong. This last
+  // comparison leaves no room for anything those checks did not think of: tag classes, the
+  // order of the set, UTCTime where GeneralizedTime belongs, the form of a length.
+  const canonical = toBinary(
+    sealAttributesDer(
+      certificate,
+      new Uint8Array(fromBinary(contentDigest)),
+      signingTime,
+      certificateBinary,
+    ),
+  );
+  if (canonical !== binary) throw wrong('they are not in the DER form of a seal');
+  return entries;
 }
 
 /**
@@ -538,6 +577,7 @@ export async function buildCadesSignature(content: Buffer, input: CadesInput): P
       certificate,
       input.chainDer[0],
       contentDigest,
+      new Date(),
     );
     toSign = Buffer.from(sealed.signedAttributes);
     signature = sealed.signature;

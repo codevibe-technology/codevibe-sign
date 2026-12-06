@@ -114,6 +114,7 @@ export type {
   EarlierSignature,
   PublicVerification,
   SealChecks,
+  SealOrigin,
   ServiceSeal,
   VerificationFailure,
   VerifiedEnvelope,

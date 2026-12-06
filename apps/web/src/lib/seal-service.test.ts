@@ -61,6 +61,12 @@ describe('the business verification form', () => {
     expect(field({ ...DETAILS, organisationName: ' ' })).toBe('organisationName');
     expect(field({ ...DETAILS, organisationName: 'x'.repeat(161) })).toBe('organisationName');
     expect(field({ ...DETAILS, organisationName: 'Acme\u0007Ltd' })).toBe('organisationName');
+    // Invisible format characters can make a printed name read as another one.
+    expect(field({ ...DETAILS, organisationName: 'Acme\u202Edtl knaB' })).toBe('organisationName');
+    expect(field({ ...DETAILS, organisationName: 'Acme\u200B Limited' })).toBe('organisationName');
+    expect(field({ ...DETAILS, organisationName: '\u2066Acme Limited\u2069' })).toBe(
+      'organisationName',
+    );
     expect(field({ ...DETAILS, contactEmail: 'not an address' })).toBe('contactEmail');
     expect(field({ ...DETAILS, contactPhone: 'call me' })).toBe('contactPhone');
     expect(field({ ...DETAILS, contactName: '' })).toBe('contactName');
@@ -89,13 +95,13 @@ describe('what the pages print', () => {
     expect(
       sealedByLine({ sealedFor: 'Acme', sealedAt: '2026-12-05T20:00:00.000Z' }, 'Asia/Kolkata'),
     ).toBe('Sealed by Codevibe for Acme on 6 Dec 2026');
-    // A platform's customer is named with the verified platform it was sealed through.
+    // Nothing but the verified name and the date is ever in the line.
     expect(
       sealedByLine({
-        sealedFor: 'Utkarsh Traders',
-        sealedThrough: 'Hrvibe',
+        sealedFor: 'Hrvibe',
         sealedAt: '2026-12-05T10:00:00.000Z',
-      }),
-    ).toBe('Sealed by Codevibe for Utkarsh Traders, through Hrvibe, on 5 Dec 2026');
+        namedCustomer: 'Utkarsh Traders',
+      } as Parameters<typeof sealedByLine>[0]),
+    ).toBe('Sealed by Codevibe for Hrvibe on 5 Dec 2026');
   });
 });

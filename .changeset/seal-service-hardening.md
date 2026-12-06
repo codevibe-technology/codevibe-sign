@@ -21,9 +21,18 @@ service needs this release; the service refuses the old request.
 { signingTime })` takes its place: it builds and signs the attributes of a seal over a
   document digest and returns `{ signedAttributes, signature }`.
 - A seal is for the verified organisation of the account. `sealedFor` may repeat that name or
-  be left out; any other name is refused with `400 bad_request`. Only Codevibe's own platform
-  accounts may name the customer they seal for, and `serviceSeal` then carries
-  `sealedThrough`, the verified account, beside `sealedFor`.
+  be left out; any other name is refused with `400 bad_request`, and so are control and
+  invisible format characters. `serviceSeal.sealedFor` in a verify answer is always the
+  verified name of the account, never text a caller sent.
+- `seal()` and `countersign()` check the attributes a signer returns more closely: they must
+  be, byte for byte, the DER this library would build (universal tags, DER set order,
+  `YYMMDDHHMMSSZ` signing time), and the signing time must be within ten minutes of the
+  local clock. Keep the clock of a server that seals through the service in sync.
+- `POST /v1/verify` and `GET /v1/verify/{sha256}` answer a new field `origin`: `envelope`
+  when the server holds the envelope the file was sealed for, `service` when the seal was
+  made through its seal service for another server, `unknown` otherwise. `valid` alone means
+  the seal is intact and made with the server's certificate, not that the file is one of the
+  server's documents. `PublicVerification` in `sign-server` and `sign-client` carries it.
 - `GET /v1/verify/{sha256}` never answers `serviceSeal` for a file the server does not hold;
   only `POST /v1/verify`, where the file is uploaded, does. Unknown hashes on the GET route are
   limited further: `limits.verifyUnknownPer10Minutes` (default 10) per address and

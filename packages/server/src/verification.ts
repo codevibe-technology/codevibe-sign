@@ -81,20 +81,30 @@ export interface EarlierSignature {
  */
 export interface ServiceSeal {
   sealId: string;
-  /** The organisation the file was sealed for. */
+  /** The organisation the file was sealed for: the verified account that asked for the seal. */
   sealedFor: string;
-  /**
-   * Set when `sealedFor` is not itself a verified account of the service: the verified
-   * account that asked for the seal, a platform that seals for its own customers. Show both
-   * names, so the attribution always ends at a verified account.
-   */
-  sealedThrough?: string;
   sealedAt: string;
 }
 
+/**
+ * Where a valid sealed file comes from, as far as this server can tell.
+ * `envelope`: this server holds the envelope the file was sealed for.
+ * `service`: the seal was made through this server's seal service, for another server.
+ * `unknown`: the seal is intact and made with a trusted certificate, and nothing more is
+ * known. Do not present such a file as a document of this server.
+ */
+export type SealOrigin = 'envelope' | 'service' | 'unknown';
+
 export interface PublicVerification {
-  /** The file is exactly what this server sealed, unchanged since. */
+  /**
+   * The seal is intact, covers the whole file, and was made with this server's seal
+   * certificate or one it trusts. On its own this does not say the file is a document this
+   * server sealed for one of its envelopes: a seal key can also seal for other servers. Read
+   * `origin` for that.
+   */
   valid: boolean;
+  /** Always `unknown` when `valid` is false. */
+  origin: SealOrigin;
   /** The first check that failed; null when valid. */
   reason: VerificationFailure | null;
   /** SHA-256 of the file, lowercase hex. */
@@ -156,6 +166,7 @@ function checksFor(reason: VerificationFailure | null): SealChecks {
 function result(sha256: string, reason: VerificationFailure | null, check?: SealCheck) {
   return {
     valid: reason === null,
+    origin: 'unknown',
     reason,
     sha256,
     checks: checksFor(reason),
@@ -185,7 +196,16 @@ async function serviceSealOf(rt: Runtime, digest: string | undefined) {
   if (!rt.sealLog || !digest) return {};
   try {
     const entry = await rt.sealLog(digest);
-    return entry ? { serviceSeal: entry } : {};
+    // Only these three: whatever else a log keeps about a seal is not for the public.
+    return entry
+      ? {
+          serviceSeal: {
+            sealId: entry.sealId,
+            sealedFor: entry.sealedFor,
+            sealedAt: entry.sealedAt,
+          },
+        }
+      : {};
   } catch (err) {
     // The file's own check stands without the log; the lookup is extra.
     rt.logger.warn('seal log lookup failed', {
@@ -218,17 +238,29 @@ export async function recordedAsIs(
   const record = await sealRecord(rt, sha256);
   if (record?.seal === 'provider_only') {
     const signatures = (await rt.pdf.verifySignatures?.(bytes).catch(() => [])) ?? [];
-    return {
+    return withOrigin({
       ...result(sha256, null),
       seal: 'provider_only',
       earlierSignatures: signatures.map(earlier),
       envelope: await envelopeOf(rt, sha256),
-    };
+    });
   }
   if (check.reason === 'earlier_signature_invalid' && record?.earlierSignatures === 'unverified') {
-    return { ...result(sha256, null, check), envelope: await envelopeOf(rt, sha256) };
+    return withOrigin({ ...result(sha256, null, check), envelope: await envelopeOf(rt, sha256) });
   }
   return null;
+}
+
+/** Says where a valid file comes from: its envelope here, the seal service, or neither. */
+function withOrigin(answer: PublicVerification): PublicVerification {
+  const origin: SealOrigin = !answer.valid
+    ? 'unknown'
+    : answer.envelope
+      ? 'envelope'
+      : answer.serviceSeal
+        ? 'service'
+        : 'unknown';
+  return { ...answer, origin };
 }
 
 const REASONS = new Set<string>(Object.keys(FAILED_CHECK));
@@ -272,8 +304,10 @@ async function envelopeOf(rt: Runtime, sha256: string): Promise<VerifiedEnvelope
 }
 
 /**
- * Checks that `bytes` is a file this server sealed and that nothing changed since, and names
- * its envelope when it is. Nothing about the file is stored. Refuses with `DOCUMENT_TOO_LARGE`
+ * Checks that `bytes` carries an intact seal made with this server's certificate (or one it
+ * trusts) and that nothing changed since, and says where the file comes from (`origin`): it
+ * names the envelope when this server holds it, or who it was sealed for through the seal
+ * service. `valid` alone does not mean the file is one of this server's documents. Nothing about the file is stored. Refuses with `DOCUMENT_TOO_LARGE`
  * or `DOCUMENT_INVALID` what cannot be a sealed PDF at all, and with `RATE_LIMITED` while too
  * many files are being checked.
  */
@@ -313,11 +347,13 @@ export async function verifySealedPdf(rt: Runtime, bytes: Uint8Array): Promise<P
     const reason = REASONS.has(check.reason ?? '') ? (check.reason as VerificationFailure) : null;
     return result(sha256, reason ?? 'signature_invalid', check);
   }
-  return {
+  const envelope = await envelopeOf(rt, sha256);
+  return withOrigin({
     ...result(sha256, null, check),
-    envelope: await envelopeOf(rt, sha256),
-    ...(await serviceSealOf(rt, check.signedDigest)),
-  };
+    envelope,
+    // The log is for files that have no envelope here; one that has is this server's own.
+    ...(envelope ? {} : await serviceSealOf(rt, check.signedDigest)),
+  });
 }
 
 /**

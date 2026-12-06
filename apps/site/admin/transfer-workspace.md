@@ -63,7 +63,10 @@ When it is accepted:
 - the new owner becomes an owner, and the workspace counts on their account and plan;
 - the previous owner becomes an admin, or leaves if they chose to;
 - billing admins become members, because they were trusted with the previous account's money.
-  The new owner can make someone billing admin again.
+  The new owner can make someone billing admin again;
+- API keys with the **Codevibe seal** scope are revoked, because such a key seals in the name
+  of the account and uses its seal credits. The page says how many were revoked, and the new
+  owner creates new ones under **Settings, API keys**. Keys for the envelope API keep working.
 
 ## Expiry and history
 

@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const answer = (overrides: Partial<PublicVerification> = {}): PublicVerification => ({
   valid: true,
+  origin: 'envelope',
   reason: null,
   sha256: 'abc',
   checks: {
@@ -137,23 +138,29 @@ describe('POST /api/verify', () => {
     });
   });
 
-  it('names the platform when a seal was asked for its customer', async () => {
+  it('shows nothing but the verified account, whatever else the answer carries', async () => {
+    // A seal log entry never carries the customer a platform named. Should an answer ever
+    // carry more than the verified name, the page still shows the verified name only.
     state.answer = answer({
+      origin: 'service',
       envelope: null,
       serviceSeal: {
         sealId: 'seal_1',
-        sealedFor: 'Utkarsh Traders',
-        sealedThrough: 'Hrvibe',
+        sealedFor: 'Hrvibe',
         sealedAt: '2026-12-05T10:00:00.000Z',
-      },
+        namedCustomer: 'Utkarsh Traders',
+      } as PublicVerification['serviceSeal'],
     });
     const { data } = (await (await post(form())).json()) as {
-      data: { summary: string; serviceSeal: { sealedFor: string } };
+      data: { summary: string; serviceSeal: unknown };
     };
-    expect(data.summary).toBe(
-      'Sealed by Codevibe for Utkarsh Traders, through Hrvibe, on 5 Dec 2026.',
-    );
-    expect(data.serviceSeal.sealedFor).toBe('Utkarsh Traders, through Hrvibe');
+    expect(data.summary).toBe('Sealed by Codevibe for Hrvibe on 5 Dec 2026.');
+    expect(data.serviceSeal).toEqual({
+      sealedFor: 'Hrvibe',
+      sealedAt: '2026-12-05T10:00:00.000Z',
+      line: 'Sealed by Codevibe for Hrvibe on 5 Dec 2026',
+    });
+    expect(JSON.stringify(data)).not.toContain('Utkarsh');
   });
 
   it('keeps the words of an envelope for a file with an envelope on record here', async () => {
