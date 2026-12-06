@@ -26,6 +26,18 @@ service was not yet open to customers, so nobody else is affected.
   were revoked. On upgrade, seal keys that somebody other than the account owner created are
   revoked once, with an entry in the audit log each (`api_key.seal_revoked`); the owner
   creates new ones under **Settings, API keys**.
+- Names that are printed for others (organisation, contact person, the customer a platform
+  seals for) are stored in one form (NFKC) and checked by one rule: written as on the GST or
+  company registration, in English or an Indian language. Letters of any other alphabet are
+  refused anywhere in the name, because whole words in Cyrillic, Greek and others read as
+  English ones. Also refused: invisible and control characters, private-use and unassigned
+  code points, stray variation selectors and more than four combining marks in a row.
+  Zero-width joiners stay allowed where Indian scripts write with them (after a virama, in
+  the ra forms) and the non-joiner between Urdu letters. The refusal names the character.
+  `seal-admin list` prints one field to a line, strips control characters, shows joiners as
+  `<ZWJ>` and `<ZWNJ>`, and spells out words with letters that are not plain English ones.
+  The verify page shows the account's verified name when a name logged earlier fails the
+  rule.
 - `POST /v1/verify` and `GET /v1/verify/{sha256}` answer `origin`: `envelope`, `service` or
   `unknown`. `valid` means the seal is intact and made with the server's certificate; only
   `origin: envelope` means the file is one of the server's own documents.

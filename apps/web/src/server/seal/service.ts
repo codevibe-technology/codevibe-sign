@@ -9,7 +9,12 @@ import {
   type ServiceSeal,
 } from '@codevibe_technology/sign-server';
 import type { Plan } from '@/lib/plans';
-import { printableName, type SealVerificationStatus } from '@/lib/seal-service';
+import {
+  nameProblem,
+  normalName,
+  sentNameProblem,
+  type SealVerificationStatus,
+} from '@/lib/seal-service';
 
 /**
  * The Codevibe seal service: `POST /v1/seal/sign`, `GET /v1/seal/certificates` and the seal
@@ -109,7 +114,13 @@ export interface SealStore {
    * somebody else's file never puts a name on that file. There is at most one: the log
    * takes each set of signed attributes once.
    */
-  findBySignedDigest(signedDigest: string): Promise<ServiceSeal | null>;
+  /**
+   * The seal logged for these signed attributes, with the name it was logged under and the
+   * verified name the account has now.
+   */
+  findBySignedDigest(
+    signedDigest: string,
+  ): Promise<(ServiceSeal & { verifiedName: string | null }) | null>;
 }
 
 /** The seal key, wherever it is. It never leaves this object. */
@@ -267,18 +278,16 @@ export function parseSealRequest(contentType: string | null, body: string | null
         'sealedFor must be text. Leave it out to seal for the verified organisation of this account.',
       );
     }
-    const clean = input.sealedFor.replace(/\s+/g, ' ').trim();
+    // Kept in one form (NFKC), so a name is stored and compared the same way everywhere.
+    const clean = normalName(input.sealedFor);
     if (clean.length > SEALED_FOR_MAX) {
       throw bad(`sealedFor must be ${SEALED_FOR_MAX} characters or fewer.`);
     }
     // Control characters, format characters such as direction overrides and zero-width
-    // marks, and letters that draw nothing: they can make a name read as something else.
-    // Looked for in what was sent too: trimming takes a byte order mark for white space.
-    if (!printableName(clean) || input.sealedFor.includes('\uFEFF')) {
-      throw bad(
-        'sealedFor must not hold control or invisible formatting characters. Send the name as plain text.',
-      );
-    }
+    // marks, letters that draw nothing, letters of other alphabets: they can make a name
+    // read as something else. Checked as it was sent, before it is cleaned.
+    const problem = sentNameProblem(input.sealedFor);
+    if (problem) throw bad(`sealedFor cannot be used as it is. ${problem}`);
     sealedFor = clean === '' ? null : clean;
   }
   return { digest: input.documentDigest, requestId: input.requestId, sealedFor };
@@ -372,7 +381,7 @@ export function createSealService(deps: SealServiceDeps) {
     account: SealAccount,
     asked: string | null,
   ): { sealedFor: string; namedCustomer: string | null } {
-    const verified = account.organisationName?.replace(/\s+/g, ' ').trim();
+    const verified = account.organisationName ? normalName(account.organisationName) : '';
     if (!verified) {
       throw new Refusal(
         'not_verified',
@@ -381,10 +390,11 @@ export function createSealService(deps: SealServiceDeps) {
     }
     // A name stored before names were checked for invisible characters is checked here, so
     // it is never printed on the verify page as it is.
-    if (!printableName(verified)) {
+    const problem = nameProblem(verified);
+    if (problem) {
       throw new Refusal(
         'not_verified',
-        'The verified organisation name of this account holds characters that cannot be printed. Write to hello@codevibe.in to have the name corrected.',
+        `The verified organisation name of this account cannot be printed as it is. ${problem} Write to hello@codevibe.in to have the name corrected.`,
       );
     }
     if (asked === null || sameName(asked, verified)) {
@@ -608,10 +618,19 @@ export function createSealService(deps: SealServiceDeps) {
      * The seal log entry for the SHA-256 of a seal's signed attributes; what the verify page
      * shows for a file it was given, once that file's seal has checked out.
      */
-    lookup: (signedDigest: string): Promise<ServiceSeal | null> =>
-      HEX_64.test(signedDigest)
-        ? deps.store.findBySignedDigest(signedDigest)
-        : Promise.resolve(null),
+    async lookup(signedDigest: string): Promise<ServiceSeal | null> {
+      if (!HEX_64.test(signedDigest)) return null;
+      const found = await deps.store.findBySignedDigest(signedDigest);
+      if (!found) return null;
+      // A line logged before names were checked may hold a name that cannot be printed as
+      // it is. The page then shows the verified name the account has now, and nothing at
+      // all if that cannot be printed either.
+      const sealedFor = [found.sealedFor, found.verifiedName]
+        .map((name) => (name ? normalName(name) : ''))
+        .find((name) => name !== '' && nameProblem(name) === null);
+      if (!sealedFor) return null;
+      return { sealId: found.sealId, sealedFor, sealedAt: found.sealedAt };
+    },
   };
 }
 

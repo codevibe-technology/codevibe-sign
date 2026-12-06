@@ -61,6 +61,7 @@ export function memorySealStore() {
             sealId: entry.sealId,
             sealedFor: entry.sealedFor,
             sealedAt: entry.loggedAt.toISOString(),
+            verifiedName: accounts.get(entry.accountId)?.organisationName ?? null,
           }
         : null;
     },

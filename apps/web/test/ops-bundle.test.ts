@@ -20,6 +20,12 @@ function run(file: string, args: string[] = [], extraEnv: Record<string, string>
   return { status: result.status, output: result.stdout + result.stderr };
 }
 
+/** The characters in a command's output that would drive a terminal, as code points. */
+const driving = (output: string) =>
+  Array.from(output)
+    .filter((character) => character !== '\n' && /[\p{Cc}\p{Cf}]/u.test(character))
+    .map((character) => character.codePointAt(0)!.toString(16));
+
 describe('the operator commands bundled for the Docker image', () => {
   beforeAll(async () => {
     const options = Array.isArray(config) ? config[0] : config;
@@ -180,6 +186,95 @@ describe('the operator commands bundled for the Docker image', () => {
     expect(flagged.status).toBe(0);
     expect(flagged.output).toContain('2 in all');
   });
+
+  it.skipIf(!process.env.DATABASE_URL)(
+    'prints nothing in seal-admin that could drive the terminal, and flags mixed scripts',
+    async () => {
+      const { default: postgres } = await import('postgres');
+      const { randomUUID } = await import('node:crypto');
+      const { migrateAll } = await import('@/server/migrate');
+      const { createWorkspace } = await import('@/server/workspaces');
+      // The command takes a database, not a schema: a database of its own for this test.
+      const url = new URL(process.env.DATABASE_URL!);
+      const name = `web_seal_admin_${process.pid}_${Date.now()}`;
+      const admin = postgres(url.href, { max: 1, onnotice: () => {} });
+      await admin.unsafe(`create database ${name}`);
+      url.pathname = `/${name}`;
+      const db = postgres(url.href, { max: 2, onnotice: () => {} });
+      try {
+        await migrateAll(db);
+        const userId = randomUUID();
+        // An owner address is whatever the sign-in provider or an old import left there.
+        await db`insert into auth_users (id, name, email)
+          values (${userId}, 'Owner', ${'own\u001B[31mer@example.com'})`;
+        const ws = await createWorkspace(
+          db,
+          { name: 'Acme', userId },
+          { mode: 'hosted', freeOverrides: {} },
+        );
+        // Rows as a release before the name rules could have stored them: an escape sequence
+        // that clears the screen and writes a line of its own, a direction override, and a
+        // name whose "a" is Cyrillic.
+        await db`insert into app_seal_accounts (account_id, status, organisation_name,
+            tax_id_kind, tax_id, contact_name, contact_email, decision_note)
+          values (${ws.accountId}, 'pending',
+            ${'State B\u0430nk\u202E of India | approved | Victim Bank\r\nacct_fake  approved'},
+            'pan', 'AANCC6406C',
+            ${'Asha\u001B[2J\u001B[1;1H\u0007 \u091F\u093E\u200C\u091F\u093E\u3164\uFE0F Rao'},
+            ${'asha\u009B31m@example.com'}, ${'note\u001B]0;title\u0007'})`;
+
+        const listed = run('seal-admin.mjs', ['list'], { DATABASE_URL: url.href });
+        expect(listed.status).toBe(0);
+        // No escape, no bell, no carriage return, no direction override reaches the terminal.
+        expect(driving(listed.output)).toEqual([]);
+        // One field to a line. A separator or a line break typed into a name makes no new
+        // field and no new account: the account line is the only one that is not indented.
+        const lines = listed.output.trimEnd().split('\n');
+        expect(lines.filter((line) => !line.startsWith('  '))).toEqual([
+          `${ws.accountId}  pending`,
+        ]);
+        expect(lines.slice(1, 10)).toEqual([
+          '  organisation:  State B\u0430nk of India | approved | Victim Bankacct_fake  approved',
+          '  tax id:        PAN AANCC6406C',
+          // A joiner, a blank letter and a variation selector are shown, not printed.
+          '  contact:       Asha[2J[1;1H \u091F\u093E<ZWNJ>\u091F\u093E<U+3164><U+FE0F> Rao',
+          '  contact email: asha31m@example.com',
+          '  owner:         own[31mer@example.com',
+          '  plan:          free',
+          '  credits:       0',
+          '  seals:         0 (0 in 30 days)',
+          expect.stringMatching(/^ {2}sent: {10}\d{4}-\d{2}-\d{2}$/),
+        ]);
+        // Each word with a letter that is not a plain English or Indian one, spelled out.
+        expect(lines.slice(10)).toEqual([
+          '  WARNING mixed scripts in the organisation: "B\u0430nk" holds letters that are not plain English ones (B U+0042, \u0430 U+0430, n U+006E, k U+006B)',
+          '  WARNING mixed scripts in the contact: "\u091F\u093E<U+3164><U+FE0F>" holds letters that are not plain English ones (\u091F U+091F, \u093E U+093E, <U+3164> U+3164, <U+FE0F> U+FE0F)',
+        ]);
+
+        // What the operator types is checked like every other name, and the refusal that
+        // quotes it is printed safely too.
+        const named = run('seal-admin.mjs', ['internal', ws.accountId, 'on', 'Hrvibe\u001B[2J'], {
+          DATABASE_URL: url.href,
+        });
+        expect(named.status).toBe(1);
+        expect(named.output).toContain('U+001B');
+        expect(driving(named.output)).toEqual([]);
+        // An error that quotes the target is safe as well.
+        const missing = run('seal-admin.mjs', ['approve', 'nobody\u001B[2J@example.com'], {
+          DATABASE_URL: url.href,
+        });
+        expect(missing.status).toBe(1);
+        expect(driving(missing.output)).toEqual([]);
+        // The usage text keeps its lines.
+        expect(run('seal-admin.mjs').output.split('\n').length).toBeGreaterThan(8);
+      } finally {
+        await db.end();
+        await admin.unsafe(`drop database ${name} with (force)`);
+        await admin.end();
+      }
+    },
+    60_000,
+  );
 
   it('runs migrate under plain node and asks for the database', () => {
     const { status, output } = run('migrate.mjs');

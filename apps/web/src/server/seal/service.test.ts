@@ -271,13 +271,16 @@ describe('POST /v1/seal/sign', () => {
         'Acme\u200B Private Limited',
         'Acme\u3164Private Limited',
         'Acme\u2800Limited',
+        'State B\u0430nk of India',
+        'Acme \uE000 Limited',
       ]) {
         for (const internal of [false, true]) {
           const t = setup({ account: { internal, organisationName } });
           const answer = await t.service.sign(request());
           expect(answer.status).toBe(403);
           expect(errorOf(answer)).toBe('not_verified');
-          expect(messageOf(answer)).toContain('cannot be printed');
+          expect(messageOf(answer)).toContain('cannot be printed as it is');
+          expect(messageOf(answer)).toMatch(/U\+[0-9A-F]{4}/);
           expect(t.log).toHaveLength(0);
           expect(t.accounts.get('acct_1')?.credits).toBe(5);
         }
@@ -548,6 +551,69 @@ describe('POST /v1/seal/sign', () => {
       // And as the verified name of an account.
       const own = setup({ account: { organisationName: sealedFor } });
       expect((await own.service.sign(request())).status).toBe(200);
+    });
+
+    it('stores a name in one form and says which character it refuses', async () => {
+      const t = setup({ account: { internal: true } });
+      // Full-width letters are the same name: stored as plain ones.
+      const wide = await t.service.sign(
+        request({ ...good, sealedFor: '\uFF35\uFF54\uFF4B\uFF41\uFF52\uFF53\uFF48   Traders' }),
+      );
+      expect(wide.status).toBe(200);
+      expect(t.log[0]).toMatchObject({ namedCustomer: 'Utkarsh Traders' });
+
+      const refused = async (sealedFor: string) => {
+        const answer = await setup({ account: { internal: true } }).service.sign(
+          request({ ...good, sealedFor }),
+        );
+        expect(answer.status).toBe(400);
+        return messageOf(answer);
+      };
+      expect(await refused('Acme\u202Edtl knaB')).toContain('U+202E, after "Acme"');
+      // A word that mixes alphabets reads as a name it is not: "Bank" with a Cyrillic a.
+      expect(await refused('State B\u0430nk of India')).toContain(
+        'exactly as on your GST or company registration',
+      );
+      // Whole words in another alphabet read as Latin ones too: TATA in Cyrillic and in Greek.
+      expect(await refused('\u0422\u0410\u0422\u0410 Motors')).toContain('U+0422');
+      expect(await refused('\u03A4\u0391\u03A4\u0391')).toContain('another alphabet');
+      expect(await refused('L&\u0422 Finance')).toContain('after "L&"');
+      // A joiner between ordinary letters makes a name that looks the same and is not.
+      expect(await refused('टा\u200Cटा')).toContain('U+200C');
+      expect(await refused('\u00B5Tech')).toContain('Write \u00B5 as u (or micro)');
+      expect(await refused('Acme \uE000')).toContain('U+E000');
+      expect(await refused('Acme\uFE0F')).toContain('U+FE0F');
+      // Counted after normalising, which joins the first mark to its letter.
+      expect(await refused('Z\u0301\u0302\u0303\u0304\u0306\u0307algo')).toContain(
+        'combining marks',
+      );
+      // A byte order mark at the edge is refused, not trimmed away.
+      expect(await refused('\uFEFFAcme')).toContain('U+FEFF');
+    });
+
+    it('keeps sealing for names written with a legacy chillu or a word-final halant', async () => {
+      // Names as Malayalam, Bengali and Hindi text has long been typed: a joiner after a
+      // virama, followed by punctuation or the end.
+      for (const organisationName of [
+        'ഗോള്\u200Dഡ് (മലബാര്\u200D)',
+        'മലബാര്\u200D, കൊച്ചി',
+        'മലബാര്\u200D-കൊച്ചി',
+        'মলবার্\u200D.',
+        'श्रीमान्\u200C',
+      ]) {
+        // As the verified name of an account, stored as it was approved.
+        const own = setup({ account: { organisationName } });
+        const answer = await own.service.sign(request());
+        expect(answer.status, organisationName).toBe(200);
+        expect(await own.service.lookup(signedDigestOf(answer.body))).toMatchObject({
+          sealedFor: organisationName,
+        });
+        // And as the customer an internal account names.
+        const platform = setup({ account: { internal: true } });
+        expect(
+          (await platform.service.sign(request({ ...good, sealedFor: organisationName }))).status,
+        ).toBe(200);
+      }
     });
 
     it('takes a sealedFor of exactly 200 characters', async () => {
@@ -1076,5 +1142,42 @@ describe('the seal log lookup', () => {
     expect(await t.service.lookup(DIGEST)).toBeNull();
     expect(await t.service.lookup(hash('never sealed'))).toBeNull();
     expect(await t.service.lookup("' or 1=1 --")).toBeNull();
+  });
+
+  it('shows the verified name of the account when a logged name cannot be printed', async () => {
+    // Lines logged before names were checked can hold anything: a direction override, a name
+    // in letters of another alphabet, a name somebody else is known by.
+    for (const logged of [
+      'Acme\u202Edtl knaB',
+      'Victim B\u0430nk Limited',
+      '\u0422\u0410\u0422\u0410',
+      'टा\u200Cटा',
+      'Acme\u3164',
+    ]) {
+      const t = setup();
+      const answer = await t.service.sign(request());
+      const signedDigest = signedDigestOf(answer.body);
+      t.log[0]!.sealedFor = logged;
+      const found = await t.service.lookup(signedDigest);
+      expect(found, logged).toEqual({
+        sealId: 'seal_1',
+        sealedFor: 'Acme Private Limited',
+        sealedAt: NOW.toISOString(),
+      });
+      // If the account's name cannot be printed either, nothing is said about the seal.
+      t.accounts.get('acct_1')!.organisationName = logged;
+      expect(await t.service.lookup(signedDigest), logged).toBeNull();
+      // And nothing if the account has no verification any more.
+      t.accounts.delete('acct_1');
+      expect(await t.service.lookup(signedDigest), logged).toBeNull();
+    }
+    // A logged name that is fine is shown as it was logged, in one form.
+    const t = setup();
+    const answer = await t.service.sign(request());
+    t.log[0]!.sealedFor = '\uFF21cme   Private Limited';
+    t.accounts.get('acct_1')!.organisationName = 'Renamed Private Limited';
+    expect(await t.service.lookup(signedDigestOf(answer.body))).toMatchObject({
+      sealedFor: 'Acme Private Limited',
+    });
   });
 });

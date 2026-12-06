@@ -456,6 +456,18 @@ describe.skipIf(!url)('the seal service against PostgreSQL', () => {
       });
       expect(await service().lookup(digest)).toBeNull();
       expect(await service().lookup(hash('never sealed'))).toBeNull();
+
+      // A line whose logged name cannot be printed, as one from before names were checked
+      // could be: the verify page shows the verified name of the account in its place.
+      await sql`update app_seal_log set sealed_for = ${'Victim B\u0430nk\u202E Limited'}
+        where digest = ${signedDigest}`;
+      expect(await service().lookup(signedDigest)).toEqual({
+        sealId: (answer.body as { sealId: string }).sealId,
+        sealedFor: DETAILS.organisationName,
+        sealedAt: NOW.toISOString(),
+      });
+      await sql`update app_seal_log set sealed_for = ${DETAILS.organisationName}
+        where digest = ${signedDigest}`;
       expect(await sealUsage(sql, acct.accountId)).toMatchObject({ total: 1 });
     });
 
@@ -1150,7 +1162,14 @@ create unique index app_seal_log_signed_attributes_key on app_seal_log (signed_d
         setSealInternal(sql, { target: acct.accountId, internal: true, decidedBy: 'ops' }),
       ).rejects.toMatchObject({ code: 'invalid' });
       // The name an operator gives is checked like every other name printed on the verify page.
-      for (const name of ['Hrvibe\u202E', 'Hr\u200Bvibe', 'Hrvibe\u3164', '\uFEFFHrvibe']) {
+      for (const name of [
+        'Hrvibe\u202E',
+        'Hr\u200Bvibe',
+        'Hrvibe\u3164',
+        '\uFEFFHrvibe',
+        'Hrvib\u0435', // a Cyrillic ie
+        'Hrvibe\u001B[2J',
+      ]) {
         await expect(
           setSealInternal(sql, { target: acct.accountId, internal: true, decidedBy: 'ops', name }),
         ).rejects.toMatchObject({ code: 'invalid' });

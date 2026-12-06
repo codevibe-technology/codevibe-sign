@@ -70,7 +70,10 @@ describe('the business verification form', () => {
     }
     // Names in other scripts are plain text.
     expect(field({ ...DETAILS, organisationName: 'आचार्य ट्रेडर्स प्राइवेट लिमिटेड' })).toBeNull();
-    expect(field({ ...DETAILS, organisationName: '한국 주식회사' })).toBeNull();
+    // A name in another alphabet is not how a GST or company registration has it.
+    expect(field({ ...DETAILS, organisationName: '\uD55C\uAD6D \uC8FC\uC2DD\uD68C\uC0AC' })).toBe(
+      'organisationName',
+    );
     // Indian names are written with zero-width joiners and non-joiners inside words.
     const ZWJ = '\u200D';
     const ZWNJ = '\u200C';
@@ -89,7 +92,7 @@ describe('the business verification form', () => {
       ['a non-joiner between Latin letters', `Ac${ZWNJ}me Limited`],
       ['at the start', `${ZWJ}रक्षा ट्रेडर्स`],
       ['at the end', `रक्षा ट्रेडर्स${ZWJ}`],
-      ['before a space', `रक्${ZWJ} षा ट्रेडर्स`],
+      ['before a space, with no virama before it', `रक${ZWJ} षा ट्रेडर्स`],
       ['after a space', `रक्षा ${ZWNJ}ट्रेडर्स`],
       ['doubled', `रक्${ZWJ}${ZWJ}षा ट्रेडर्स`],
       ['a joiner and a non-joiner together', `रक्${ZWJ}${ZWNJ}षा ट्रेडर्स`],
@@ -97,7 +100,7 @@ describe('the business verification form', () => {
       ['between Latin and Devanagari', `Acme${ZWJ}षा`],
       ['between two scripts', `रक्${ZWJ}കേരള`],
       ['beside a digit', `रक्षा${ZWJ}9 ट्रेडर्स`],
-      ['in Cyrillic', `Ак${ZWJ}ме`],
+      ['in Cyrillic', `\u0410\u043A${ZWJ}\u043C\u0435`],
     ] as const) {
       expect(printableName(name), why).toBe(false);
       expect(field({ ...DETAILS, organisationName: name }), why).toBe('organisationName');
