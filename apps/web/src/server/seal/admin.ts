@@ -262,7 +262,7 @@ export async function setSealInternal(
   const decidedBy = cleanActor(input.decidedBy);
   const name = (input.name ?? '').replace(/\s+/g, ' ').trim();
   if (name.length > 160) throw new SealAdminError('invalid', 'Keep the name under 160 characters.');
-  if (!printableName(name) || /\p{Cf}/u.test(input.name ?? '')) {
+  if (!printableName(name) || (input.name ?? '').includes('\uFEFF')) {
     throw new SealAdminError(
       'invalid',
       'The name holds control or invisible characters. Type it again as plain text.',

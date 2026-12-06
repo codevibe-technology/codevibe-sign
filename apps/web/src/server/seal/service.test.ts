@@ -514,6 +514,11 @@ describe('POST /v1/seal/sign', () => {
         { ...good, sealedFor: '\u2066Acme Private Limited\u2069' },
       ],
       ['a sealedFor with a byte order mark', { ...good, sealedFor: '\uFEFFAcme Private Limited' }],
+      [
+        'a sealedFor with a joiner between Latin letters',
+        { ...good, sealedFor: 'Ac\u200Dme Limited' },
+      ],
+      ['a sealedFor with a joiner at its end', { ...good, sealedFor: 'रक्षा ट्रेडर्स\u200D' }],
       ['a sealedFor with a Hangul filler', { ...good, sealedFor: 'Acme\u3164Private Limited' }],
       ['a sealedFor with a Hangul choseong filler', { ...good, sealedFor: 'Acme\u115F Limited' }],
       ['a sealedFor with a Hangul jungseong filler', { ...good, sealedFor: 'Acme\u1160 Limited' }],
@@ -532,6 +537,17 @@ describe('POST /v1/seal/sign', () => {
       expect(messageOf(answer)).toMatch(/\.$/);
       expect(t.log).toHaveLength(0);
       expect(t.accounts.get('acct_1')?.credits).toBe(5);
+    });
+
+    it('takes an Indian name written with a joiner inside a word', async () => {
+      const t = setup({ account: { internal: true } });
+      const sealedFor = 'श्री रक्\u200Dषा ट्रेडर्स';
+      const answer = await t.service.sign(request({ ...good, sealedFor }));
+      expect(answer.status).toBe(200);
+      expect(t.log[0]).toMatchObject({ namedCustomer: sealedFor });
+      // And as the verified name of an account.
+      const own = setup({ account: { organisationName: sealedFor } });
+      expect((await own.service.sign(request())).status).toBe(200);
     });
 
     it('takes a sealedFor of exactly 200 characters', async () => {

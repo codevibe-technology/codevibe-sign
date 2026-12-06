@@ -6,6 +6,7 @@ import {
   sealedByLine,
   sealVerificationSchema,
   taxIdProblem,
+  printableName,
 } from './seal-service';
 
 const DETAILS = {
@@ -70,6 +71,41 @@ describe('the business verification form', () => {
     // Names in other scripts are plain text.
     expect(field({ ...DETAILS, organisationName: 'आचार्य ट्रेडर्स प्राइवेट लिमिटेड' })).toBeNull();
     expect(field({ ...DETAILS, organisationName: '한국 주식회사' })).toBeNull();
+    // Indian names are written with zero-width joiners and non-joiners inside words.
+    const ZWJ = '\u200D';
+    const ZWNJ = '\u200C';
+    for (const name of [
+      `श्री रक्${ZWJ}षा ट्रेडर्स`, // Devanagari, joiner after a virama
+      `हर्${ZWNJ}ष एंटरप्राइज़ेज़`, // Devanagari, non-joiner after a virama
+      `കേരള സോഫ്റ്റ്${ZWNJ}വെയർ പ്രൈവറ്റ് ലിമിറ്റഡ്`, // Malayalam, non-joiner
+      `നന്${ZWJ}മ ട്രേഡേഴ്സ്`, // Malayalam, joiner inside a word
+      `Acme इंडिया रक्${ZWJ}षा Limited`, // a joiner inside the Devanagari word of a mixed name
+    ]) {
+      expect(printableName(name), name).toBe(true);
+      expect(field({ ...DETAILS, organisationName: name }), name).toBeNull();
+    }
+    for (const [why, name] of [
+      ['between Latin letters', `Ac${ZWJ}me Limited`],
+      ['a non-joiner between Latin letters', `Ac${ZWNJ}me Limited`],
+      ['at the start', `${ZWJ}रक्षा ट्रेडर्स`],
+      ['at the end', `रक्षा ट्रेडर्स${ZWJ}`],
+      ['before a space', `रक्${ZWJ} षा ट्रेडर्स`],
+      ['after a space', `रक्षा ${ZWNJ}ट्रेडर्स`],
+      ['doubled', `रक्${ZWJ}${ZWJ}षा ट्रेडर्स`],
+      ['a joiner and a non-joiner together', `रक्${ZWJ}${ZWNJ}षा ट्रेडर्स`],
+      ['between Devanagari and Latin', `रक्${ZWJ}Acme`],
+      ['between Latin and Devanagari', `Acme${ZWJ}षा`],
+      ['between two scripts', `रक्${ZWJ}കേരള`],
+      ['beside a digit', `रक्षा${ZWJ}9 ट्रेडर्स`],
+      ['in Cyrillic', `Ак${ZWJ}ме`],
+    ] as const) {
+      expect(printableName(name), why).toBe(false);
+      expect(field({ ...DETAILS, organisationName: name }), why).toBe('organisationName');
+    }
+    // Every other format character stays refused, inside an Indian word too.
+    for (const other of ['\u200B', '\u200E', '\u202E', '\u2060', '\u2066', '\uFEFF', '\u00AD']) {
+      expect(printableName(`रक्${other}षा ट्रेडर्स`), other.codePointAt(0)!.toString(16)).toBe(false);
+    }
     // Invisible format characters can make a printed name read as another one.
     expect(field({ ...DETAILS, organisationName: 'Acme\u202Edtl knaB' })).toBe('organisationName');
     expect(field({ ...DETAILS, organisationName: 'Acme\u200B Limited' })).toBe('organisationName');

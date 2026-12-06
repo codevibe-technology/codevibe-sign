@@ -274,7 +274,7 @@ export function parseSealRequest(contentType: string | null, body: string | null
     // Control characters, format characters such as direction overrides and zero-width
     // marks, and letters that draw nothing: they can make a name read as something else.
     // Looked for in what was sent too: trimming takes a byte order mark for white space.
-    if (!printableName(clean) || /\p{Cf}/u.test(input.sealedFor)) {
+    if (!printableName(clean) || input.sealedFor.includes('\uFEFF')) {
       throw bad(
         'sealedFor must not hold control or invisible formatting characters. Send the name as plain text.',
       );
