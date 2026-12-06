@@ -78,9 +78,11 @@ export async function createWorkspace(
         const held = await countAccountWorkspaces(tx, account.id);
         assertRoom({ plan, limits, accountId: account.id }, 'ownedWorkspaces', held, 1, 'name');
       }
-      const slug = input.slug ?? (await addressFromName(tx, name));
-      await lockAddresses(tx, [slug]);
-      await assertAddressFree(tx, slug, null);
+      const slug = input.slug ?? (await lockedAddressFromName(tx, name));
+      if (input.slug) {
+        await lockAddresses(tx, [slug]);
+        await assertAddressFree(tx, slug, null);
+      }
       await claimAddress(tx, slug);
       const id = randomId('ws');
       await tx`insert into app_workspaces (id, slug, name, created_by, plan, account_id)
@@ -119,6 +121,28 @@ export async function newWorkspaceBlock(
     error: limitError('ownedWorkspaces', held.length, limits.ownedWorkspaces, account.plan),
     slug: held[0]?.slug ?? null,
   };
+}
+
+const NAME_ADDRESS_ATTEMPTS = 5;
+
+/**
+ * A free address made from the name, locked for the rest of the transaction. The address is
+ * picked before its lock is taken, so a workspace of the same name made at the same moment
+ * can take it first; it is then checked again under the lock and the next free one is tried.
+ * Someone who gave no address never sees "This address is taken" because of a neighbour.
+ */
+async function lockedAddressFromName(tx: postgres.TransactionSql, name: string): Promise<string> {
+  for (let attempt = 1; ; attempt++) {
+    const slug = await addressFromName(tx, name);
+    await lockAddresses(tx, [slug]);
+    try {
+      await assertAddressFree(tx, slug, null);
+      return slug;
+    } catch (err) {
+      const taken = err instanceof AppError && err.code === 'CONFLICT';
+      if (!taken || attempt >= NAME_ADDRESS_ATTEMPTS) throw err;
+    }
+  }
 }
 
 /** The address the name suggests, or the first free one numbered after it. */
