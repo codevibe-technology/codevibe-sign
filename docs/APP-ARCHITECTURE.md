@@ -775,13 +775,52 @@ key. Elsewhere every route below answers 404.
   catch-all, so they win. They hand the request to `createSealService` (`server/seal/service.ts`),
   which knows nothing about HTTP frameworks or SQL and holds the whole decision: address limit,
   key (hash lookup, then a constant-time comparison), key limit, `seal` scope, strict body,
-  replay, entitlement, signing, and one transaction that logs the seal and takes a credit.
+  replay, entitlement, who the seal is for, signing, and one transaction that logs the seal and
+  takes a credit.
+- **What is signed.** A request carries `documentDigest`, the SHA-256 of the document bytes the
+  seal covers. The service builds the CMS signed attributes itself (content type `id-data`,
+  that digest, `signingTime` from its own clock, `signingCertificateV2` of the current
+  certificate), signs them and returns them with the signature. It never signs bytes a caller
+  built, so the key cannot be used as a signing oracle for certificates, revocation lists or
+  attributes with a chosen time. Seals the install makes for its own envelopes carry no
+  signing-time attribute, so the two kinds can never be the same signed bytes.
+- **Who it is for.** Always the verified `organisation_name` of the account. A request that
+  names anybody else is refused with a 400 that says so, as are control and format characters
+  (`\p{Cc}`, `\p{Cf}`). Only an internal account may name its customer in `sealedFor`; the
+  seal is still for the account (`sealed_for`), and the customer's name is kept in
+  `named_customer` for Codevibe's own records. It is in no public answer: the verify page and
+  `serviceSeal` name the verified account only.
+- **Who holds a key.** Only the owner of the account may create a key with the `seal` scope
+  (`createApiKey`). When a workspace transfer is accepted, the live keys of the workspace
+  that carry the `seal` scope are revoked in the same transaction (`revokeSealKeys`), the
+  count goes into the `workspace.transfer_accepted` audit entry and the new owner is told.
+  Keys for the envelope API only stay with the workspace, as before. The owner check and the
+  insert of a key are one transaction that first locks the workspace row `for share`; a
+  transfer holds that row `for update`, so a key made while a transfer is accepted is either
+  revoked by it or checked against the new owner. Migration `0027_seal_service_repair`
+  revokes, once, the seal keys made before this rule by anyone but the account owner, with an
+  `api_key.seal_revoked` audit entry each.
+- **The same digest in the same second.** Two requests that seal one digest in one second
+  would get the same signed attributes, and the log keeps one line per set of attributes. The
+  one that comes second waits for the next second on the server and signs again, at most
+  three tries, then answers `503` with `Retry-After: 2`. No caller is turned away because
+  another one sealed the same digest.
 - **Records** (`SealStore`). `postgresSealStore` for the app, `memorySealStore` for unit tests.
   Migration `0025_seal_service` adds `scopes` to API keys (old keys get `envelopes`),
   `app_seal_accounts` (verification, `internal`), `app_seal_credits`, `app_seal_credit_ledger`
-  and `app_seal_log` (unique per account and request id).
+  and `app_seal_log` (unique per account and request id). `0026_seal_service_attributes` only
+  adds columns to the log: `document_digest`, `signed_attributes` and `named_customer`. The
+  `digest` column keeps its name and meaning, the SHA-256 the signature was made over (now the
+  SHA-256 of the signed attributes the service built), so views of the admin dashboard on the
+  table and the release before keep working during a rolling deploy. 0026 had an earlier
+  form, never released, that renamed `digest`; `0027_seal_service_repair` detects a database
+  that ran it (a `signed_digest` column) and brings it to the same shape, and does nothing to
+  the log otherwise. Names are checked with one function, `printableName`
+  (`lib/seal-service.ts`), when a verification is sent, when an operator names an internal
+  account, in `sealedFor`, and again on the stored name each time a seal is asked for.
 - **Key** (`server/seal/key.ts`). The same `SEAL_P12_PATH` and `SEAL_PASSPHRASE` the sign server
-  seals with, opened once per process through `p12Signer().signDigest`. Nothing returns or
+  seals with, opened once per process through `p12Signer().sealDocumentDigest`, which builds
+  and signs the attributes; there is no call that signs a digest as it is. Nothing returns or
   logs the key.
 - **Entitlement.** Internal accounts always seal and are never charged. Others need an approved
   verification, then a plan in `SEAL_INCLUDED_PLANS` or a seal credit. A request already
@@ -790,8 +829,21 @@ key. Elsewhere every route below answers 404.
   at `SEAL_PRICE_INR`. `SEAL_PRICE_PLACEHOLDER_INR` stands in only on an install that is not
   live, so the flow can be tried with test payments.
 - **Verify.** The sign server gets `sealLog`; `PublicVerification.serviceSeal` then names who a
-  file was sealed for, and the verify page prints "Sealed by Codevibe for ... on ...". The log is
-  keyed by the digest the signature was made over, which `sign-pdf` reports as `signedDigest`.
+  file was sealed for, and the verify page prints "Sealed by Codevibe for ... on ..." with the
+  date of the log, and nothing more. The words "exactly the document sealed by Codevibe Sign on
+  this site" are kept for a file with an envelope on record here (`verifySummary`, `recorded`).
+  The log is found by the SHA-256 of the signed attributes in the file (`signedDigest` in
+  `sign-pdf`), not by the document digest, so asking for a seal over the digest of somebody
+  else's file puts no name on that file. It is asked only for an uploaded file whose seal
+  checked out: `GET /v1/verify/:sha256` never answers `serviceSeal` for a file the server does
+  not hold, and unknown hashes are limited to `verifyUnknownPer10Minutes` (10) per address.
+- **Rate limits** are counted in memory (`memoryRateLimiter`). That is right for how the app is
+  deployed: one `web` container running one Node process (`deploy/compose.yml`,
+  `node server.js`). Counts reset on a restart. Running more than one replica needs a shared
+  limiter first.
+- **Certificate.** `scripts/seal-reissue.ts` (bundled as `ops/seal-reissue.mjs`) issues a
+  seal-only certificate for the existing key; `SEAL_PREVIOUS_CERTIFICATES_PATH` keeps the old
+  one trusted here and published under `previous` at `GET /api/v1/seal/certificates`.
 - **Operator.** `scripts/seal-admin.ts` (bundled as `ops/seal-admin.mjs`) and, with
   `SEAL_ADMIN_TOKEN`, `/api/admin/seal/accounts` and `/api/admin/seal/usage`
   (`server/seal/admin-http.ts`). Every decision is written to `app_audit_log`.

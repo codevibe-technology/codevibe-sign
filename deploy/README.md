@@ -663,8 +663,10 @@ matches `SIGN_HOST`, or clear both keys and run `./restart.sh` to turn the check
 ## 13. The seal service
 
 The cloud install can seal for other servers with its own seal key: self-hosted servers and
-other Codevibe products send a digest to `POST /api/v1/seal/sign` and get a signature back. It
-is off until you turn it on, and it exists only with `PLAN_MODE=hosted`.
+other Codevibe products send the SHA-256 digest of a document to `POST /api/v1/seal/sign`. The
+service builds the signed attributes of the seal around that digest, signs them and returns
+both; it never signs bytes a caller built. It is off until you turn it on, and it exists only
+with `PLAN_MODE=hosted`.
 
 1. In `.env` set `SEAL_SERVICE=true` and the price of one seal, `SEAL_PRICE_INR` (rupees
    before GST). While the price is unset on a live install (`BILLING_LIVE=true`) seal credits
@@ -695,7 +697,15 @@ is off until you turn it on, and it exists only with `PLAN_MODE=hosted`.
    ```
 
    Then create an API key with the **Codevibe seal** scope in that account's workspace and
-   give it to the product.
+   give it to the product. Only the owner of an account can create a key with that scope, and
+   such keys are revoked when a workspace moves to another account. The upgrade to this
+   release revokes, once, every key with that scope that somebody other than the owner of
+   its account created, and writes `api_key.seal_revoked` to the audit log for each: have
+   the owner create a new key if a product stops sealing with `401` after the upgrade. Every seal is for the
+   verified name of the account: the verify page reads "Sealed by Codevibe for <name sealed
+   for> on <date>" and never shows text a caller sent. Only an internal account may name the
+   customer it seals for (`sealedFor`); that name is kept in the seal log for your records
+   and is not shown publicly. Every other account may only repeat its own verified name.
 
 5. Optional: `SEAL_ADMIN_TOKEN` (at least 40 characters) turns on the same actions over HTTP
    for a private dashboard: `GET /api/admin/seal/accounts?status=pending`,
@@ -705,11 +715,90 @@ is off until you turn it on, and it exists only with `PLAN_MODE=hosted`.
 
 When you replace the seal certificate, list the old one in the file named by
 `SEAL_PREVIOUS_CERTIFICATES_PATH` (`[{ "pem": "...", "until": "<ISO time>" }]`) so files sealed
-before still verify here and on servers that seal through the service. Those servers pick up
-the new certificate when they restart.
+before still verify here and on servers that seal through the service. `until` is the time
+the certificate was last used: the time you swapped it out. The list only grows: keep every
+earlier entry when you add one. Those servers pick up the new certificate when they restart.
 
-The seal log (`app_seal_log`) holds one line per seal: digest, account, key, who it was sealed
-for and when. It never holds a document. Requests are limited per key and per address.
+The seal log (`app_seal_log`) holds one line per seal: the document digest, the attributes the
+service signed, account, key, who it was sealed for and when. It never holds a document.
+Requests are limited per key and per address. The limits are counted in the memory of the one
+`web` process this guide runs; they reset on a restart, and a second replica would need a
+shared limiter first.
+
+The limits per address, here and on the public verify page, need the visitor's address. The
+app takes it from the last entry of `X-Forwarded-For`, the one the proxy of this guide
+(Traefik) adds itself, and only while `TRUST_PROXY=true`, which `compose.yml` sets. Keep it
+on. With it off the app knows no address: every caller then shares one small limit, so one
+busy or hostile caller can use it up for everybody. Keep the `web` container reachable only
+through the proxy, as `compose.yml` has it (no published port): a caller that reaches the app
+directly can write any address into the header.
+
+If you put a CDN or another proxy in front of Traefik, the last entry becomes the address of
+that CDN, not of the visitor. Every visitor behind one CDN node then shares one address
+limit, and real callers can be turned away with `429` while the limit no longer holds back a
+single abuser. Before you add one: allow only the CDN's addresses to reach Traefik, set the
+limits per visitor at the CDN, and expect the app's own address limits to act as a limit per
+CDN node. The limits per API key do not depend on the address and work the same either way.
+
+### Reissue the seal certificate
+
+A seal certificate should allow document signing and nothing else. If yours was made wider
+(it says `CA:TRUE`, or its extended key usage also lists email protection), issue a new
+certificate for the same key. The key does not change, and files already sealed stay valid.
+
+```sh
+cd /opt/codevibe-sign/src/deploy
+docker compose run --rm --no-deps --user 0 -v "$PWD/secrets:/seal" web \
+  node ops/seal-reissue.mjs /seal/seal.p12
+```
+
+The command reads the passphrase from `SEAL_PASSPHRASE` in `.env`. It writes
+`secrets/seal.reissued-<date>.p12` next to the current file, with the same key, the same
+passphrase and a new certificate: `CA:FALSE`, key usage `digitalSignature` and
+`nonRepudiation` only, extended key usage `documentSigning` only, valid for three years
+(`--days` changes that). It prints the new SHA-256 fingerprint.
+
+It also writes `secrets/seal.previous-<date>.json`, the list of previous certificates to
+trust after the swap, and prints it in full. If the install already has such a list
+(`SEAL_PREVIOUS_CERTIFICATES_PATH`, or name a file with `--previous <file>`), the new list
+holds every entry of it and the certificate being replaced; the command stops if it cannot
+read a list that is set, so no earlier certificate is dropped by accident. It writes the list before the new seal file, and takes the list away again if the seal file
+cannot be written, so a failed run leaves nothing behind. It never writes over a file and
+changes nothing else: the app keeps sealing with the current file and
+trusting the current list until you swap them.
+
+To switch over:
+
+> **Set `until` to the time of the swap.** Before you swap the files, open
+> `secrets/seal.previous-<date>.json` and change the `until` of its last entry to the time
+> you swap, as an ISO time in UTC such as `2026-12-06T10:30:00.000Z`. The command wrote the
+> time it ran, which is right only if you swap straight away. `until` is the time the old
+> certificate was last used; the command prints this reminder last.
+
+1. Put the new list in place. Set the `until` of its last entry to the time of the swap, as
+   the note above says, and leave the other entries as they are. If the install has no list yet, save the file as
+   `secrets/seal-previous.json`, mount it in `compose.yml`
+   (`./secrets/seal-previous.json:/run/secrets/seal-previous.json:ro`) and set
+   `SEAL_PREVIOUS_CERTIFICATES_PATH=/run/secrets/seal-previous.json`. If it has one, keep a
+   copy of it and replace it with the new file, which already holds its entries:
+   `cp secrets/seal-previous.json secrets/seal-previous.before-<date>.json && mv secrets/seal.previous-<date>.json secrets/seal-previous.json`.
+   The old certificate then stays trusted on the verify page and is listed under `previous`
+   at `GET /api/v1/seal/certificates`, so servers that seal through the service keep
+   trusting files sealed before.
+2. Keep a copy of the old file, then put the new one in its place:
+   `mv secrets/seal.p12 secrets/seal.old.p12 && mv secrets/seal.reissued-<date>.p12 secrets/seal.p12`.
+3. Run `./restart.sh`, drop a file sealed before and one sealed after on `/verify`, and check
+   both are valid.
+4. Once both are valid and you do not need to go back, destroy the old file. It holds the
+   same private key under the old, wider certificate, so it must not stay on the disk or in
+   a backup: `shred -u secrets/seal.old.p12` (on a file system where `shred` cannot
+   overwrite in place, such as a snapshotting or copy-on-write one, delete it and remove it
+   from the snapshots too).
+5. Publish the new fingerprint wherever the old one is published (the README, the docs), and
+   give it to products that pin the certificate, with the old one as a previous certificate.
+
+To go back before step 4, move `seal.old.p12` and the earlier list into place again and
+restart.
 
 ## Troubleshooting
 

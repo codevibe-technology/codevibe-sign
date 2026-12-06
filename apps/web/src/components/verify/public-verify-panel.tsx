@@ -53,8 +53,15 @@ export interface PublicOutcome {
   earlier?: EarlierSignatureRow[];
   fileName: string;
   evidence: PublicEvidence | null;
-  /** The file was sealed on another server through the Codevibe seal service. */
-  serviceSeal?: { sealedFor: string; sealedAt: string; line: string } | null;
+  /**
+   * The file was sealed on another server through the Codevibe seal service. `line` is all
+   * the page says about it: "Sealed by Codevibe for <name> on <date>".
+   */
+  serviceSeal?: {
+    sealedFor: string;
+    sealedAt: string;
+    line: string;
+  } | null;
 }
 
 const ROLE_LABELS: Record<RecipientRole, string> = {
@@ -175,10 +182,8 @@ function Result({ outcome }: { outcome: PublicOutcome }) {
             </p>
             <p className="text-sm text-ink" data-testid="verify-summary">
               {outcome.valid && outcome.serviceSeal
-                ? `${outcome.serviceSeal.line}. The seal is intact and the file is unchanged since. It was sealed on that organisation's own server through the Codevibe seal service, so its signers and audit trail are kept there, not here.`
-                : outcome.valid && !outcome.evidence
-                  ? 'The seal is intact and was made by this site, but no envelope with this exact file was found. It may have been sealed by an earlier install or a copy of the database that is gone.'
-                  : outcome.summary}
+                ? `${outcome.serviceSeal.line}.`
+                : outcome.summary}
             </p>
           </div>
         </div>

@@ -109,25 +109,29 @@ export function configFromEnv(env: EnvVars): EnvConfig {
     if (sealedFor && sealedFor.length > SEALED_FOR_MAX) {
       problems.push(`CODEVIBE_SEAL_FOR must be ${SEALED_FOR_MAX} characters or fewer`);
     }
-    const bundleRaw = env.CODEVIBE_SEAL_CERTIFICATES_BASE64?.replace(/\s+/g, '');
-    let certificates: string[] | undefined;
-    if (bundleRaw) {
-      const bundle = /^[A-Za-z0-9+/]+={0,2}$/.test(bundleRaw)
-        ? Buffer.from(bundleRaw, 'base64').toString('utf8')
+    const pemBundle = (name: string, what: string): string[] | undefined => {
+      const raw = env[name]?.replace(/\s+/g, '');
+      if (!raw) return undefined;
+      const bundle = /^[A-Za-z0-9+/]+={0,2}$/.test(raw)
+        ? Buffer.from(raw, 'base64').toString('utf8')
         : '';
-      certificates =
+      const found =
         bundle.match(/-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/g) ?? [];
-      if (certificates.length === 0) {
-        problems.push(
-          'CODEVIBE_SEAL_CERTIFICATES_BASE64 must be base64 of the seal certificate in PEM form',
-        );
-      }
-    }
+      if (found.length === 0) problems.push(`${name} must be base64 of ${what} in PEM form`);
+      return found;
+    };
+    const certificates = pemBundle('CODEVIBE_SEAL_CERTIFICATES_BASE64', 'the seal certificate');
+    // Certificates the service sealed with before: files sealed then still verify here.
+    const previousCertificates = pemBundle(
+      'CODEVIBE_SEAL_PREVIOUS_CERTIFICATES_BASE64',
+      'the earlier seal certificates',
+    );
     service = {
       apiKey: serviceKey,
       ...(url ? { url } : {}),
       ...(sealedFor ? { sealedFor } : {}),
       ...(certificates && certificates.length > 0 ? { certificates } : {}),
+      ...(previousCertificates && previousCertificates.length > 0 ? { previousCertificates } : {}),
     };
   } else {
     const p12Base64 = need('SEAL_P12_BASE64').replace(/\s+/g, '');

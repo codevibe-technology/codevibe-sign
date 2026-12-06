@@ -39,6 +39,37 @@ export function cleanKeyName(name: string): string {
   return clean;
 }
 
+/**
+ * A key with the seal scope seals in the name of the account and spends its seal credits, so
+ * only the owner of the account that holds the workspace may create one. A workspace admin
+ * manages the workspace, not the account's name or money.
+ *
+ * Runs inside the transaction that inserts the key, and locks the workspace row first. A
+ * transfer of the workspace holds that row for update while it moves the workspace and
+ * revokes its seal keys, so a key is either created before the transfer and revoked by it, or
+ * checked after it against the new owner. Without the lock a key made during the transfer
+ * could land after the revocation and stay with the previous owner.
+ */
+async function assertMayCreateSealKey(
+  tx: postgres.TransactionSql,
+  workspaceId: string,
+  userId: string,
+) {
+  // Two statements: the lock waits for a transfer to finish, and the owner is then read as
+  // the transfer left it.
+  await tx`select 1 from app_workspaces where id = ${workspaceId} for share`;
+  const [row] = await tx<{ owner_user_id: string | null }[]>`
+    select a.owner_user_id from app_workspaces w join app_accounts a on a.id = w.account_id
+    where w.id = ${workspaceId}`;
+  if (!row || row.owner_user_id !== userId) {
+    throw new AppError(
+      'FORBIDDEN',
+      'Only the owner of the account can create a key with the Codevibe seal scope, because it seals in the name of the account and uses its seal credits. Ask the owner to create it, or create a key without that scope.',
+      'scopes',
+    );
+  }
+}
+
 /** Creates a key and returns it in full. This is the only time the full key exists. */
 export async function createApiKey(
   sql: postgres.Sql,
@@ -49,11 +80,17 @@ export async function createApiKey(
   const key = `${API_KEY_PREFIX}${randomSecret()}`;
   const id = randomId('key');
   const prefix = key.slice(0, 10);
-  await sql`insert into app_api_keys (id, workspace_id, name, key_hash, prefix, created_by, scopes)
-    values (
-      ${id}, ${input.workspaceId}, ${name}, ${sha256Hex(key)}, ${prefix}, ${input.createdBy},
-      ${scopes}
-    )`;
+  // The check and the insert are one transaction, under the lock the check takes.
+  await sql.begin(async (tx) => {
+    if (scopes.includes('seal')) {
+      await assertMayCreateSealKey(tx, input.workspaceId, input.createdBy);
+    }
+    await tx`insert into app_api_keys (id, workspace_id, name, key_hash, prefix, created_by, scopes)
+      values (
+        ${id}, ${input.workspaceId}, ${name}, ${sha256Hex(key)}, ${prefix}, ${input.createdBy},
+        ${scopes}
+      )`;
+  });
   return { id, key, prefix, scopes };
 }
 
@@ -64,6 +101,23 @@ export async function listApiKeys(sql: postgres.Sql, workspaceId: string): Promi
     from app_api_keys k left join auth_users u on u.id = k.created_by
     where k.workspace_id = ${workspaceId} and k.revoked_at is null
     order by k.created_at desc`;
+}
+
+/**
+ * Revokes every live key of a workspace that carries the seal scope, and says how many. For
+ * the moment a workspace moves to another account: such a key would otherwise seal in the
+ * new account's name and spend its credits, in the hands of whoever held it before. Keys
+ * for envelopes only stay, like the workspace's documents and webhooks.
+ */
+export async function revokeSealKeys(
+  sql: postgres.Sql | postgres.TransactionSql,
+  workspaceId: string,
+  now: Date,
+): Promise<number> {
+  const rows = await sql`update app_api_keys set revoked_at = ${now}
+    where workspace_id = ${workspaceId} and revoked_at is null and 'seal' = any (scopes)
+    returning id`;
+  return rows.length;
 }
 
 export async function revokeApiKey(sql: postgres.Sql, workspaceId: string, keyId: string) {

@@ -32,8 +32,8 @@ interface Call {
 }
 
 /**
- * The Codevibe seal service as a `fetch`: it holds the key, signs digests and can be made
- * unreachable or made to refuse.
+ * The Codevibe seal service as a `fetch`: it holds the key, seals document digests with
+ * signed attributes it builds itself, and can be made unreachable or made to refuse.
  */
 function fakeService(key: DevSeal) {
   const holder = p12Signer({ p12: key.p12, passphrase: key.passphrase });
@@ -44,6 +44,10 @@ function fakeService(key: DevSeal) {
     signWith: null as DevSeal | null,
     calls: [] as Call[],
     previous: [] as { pem: string; sha256: string; until: string }[],
+    /** The service's own clock, which goes into what it signs. */
+    signingTime: new Date(Math.floor(Date.now() / 1000) * 1000),
+    /** Changes the signed attributes on their way back, as a service gone wrong would. */
+    tamper: (attributes: Uint8Array): Uint8Array => attributes,
   };
   const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>
     new Response(JSON.stringify(body), {
@@ -78,13 +82,17 @@ function fakeService(key: DevSeal) {
     const made = state.signWith
       ? p12Signer({ p12: state.signWith.p12, passphrase: state.signWith.passphrase })
       : holder;
-    const digest = Buffer.from(String(call.body?.digest), 'hex');
-    const signature = await made.signDigest(new Uint8Array(digest));
+    const digest = Buffer.from(String(call.body?.documentDigest), 'hex');
+    const sealed = await made.sealDocumentDigest(new Uint8Array(digest), {
+      signingTime: state.signingTime,
+    });
     return json(200, {
       requestId: call.body?.requestId,
       sealId: 'seal_1',
       algorithm: SEAL_SERVICE_ALGORITHM,
-      signature: Buffer.from(signature).toString('base64'),
+      documentDigest: call.body?.documentDigest,
+      signedAttributes: Buffer.from(state.tamper(sealed.signedAttributes)).toString('base64'),
+      signature: Buffer.from(sealed.signature).toString('base64'),
       certificateChain: [(state.signWith ?? key).certificatePem],
       certificateSha256: (state.signWith ?? key).sha256,
       loggedAt: '2026-12-05T10:00:00.000Z',
@@ -162,7 +170,7 @@ describe('sealing through the Codevibe seal service', () => {
   const completedMails = (h: Server) =>
     h.mailer.sent.filter((m) => m.subject.startsWith('Completed'));
 
-  it('seals with the service certificate and sends a digest, never the document', async () => {
+  it('seals with the service certificate and sends the document digest, never the document', async () => {
     const service = fakeService(codevibe);
     const h = await server(service);
     const { sealedKey } = await complete(h);
@@ -179,7 +187,7 @@ describe('sealing through the Codevibe seal service', () => {
     expect(call!.redirect).toBe('error');
     expect(Object.keys(call!.body!).sort()).toEqual([
       'algorithm',
-      'digest',
+      'documentDigest',
       'requestId',
       'sealedFor',
     ]);
@@ -187,11 +195,30 @@ describe('sealing through the Codevibe seal service', () => {
       algorithm: 'RSASSA-PKCS1-v1_5-SHA256',
       sealedFor: 'Acme Private Limited',
     });
-    expect(call!.body!.digest).toMatch(/^[0-9a-f]{64}$/);
-    // The digest is the one the verifier reads back from the sealed file.
-    expect(call!.body!.digest).toBe(check.signedDigest);
+    expect(call!.body!.documentDigest).toMatch(/^[0-9a-f]{64}$/);
+    // What was sent is the digest of the document, not of anything this server built to be
+    // signed: the service built the signed attributes, and their digest is another one.
+    expect(call!.body!.documentDigest).not.toBe(check.signedDigest);
     expect(call!.body!.requestId).toMatch(UUID);
-    expect(call!.body!.requestId).toBe(sealRequestId(String(call!.body!.digest)));
+    expect(call!.body!.requestId).toBe(sealRequestId(String(call!.body!.documentDigest)));
+    // The time of the seal is the service's clock.
+    expect(check.signedAt).toBe(service.state.signingTime.toISOString());
+  });
+
+  it('keeps the seal pending when the service returns attributes for something else', async () => {
+    const service = fakeService(codevibe);
+    // One byte of the returned attributes changed: no longer what was signed, or no longer
+    // a seal of this document.
+    service.state.tamper = (attributes) => {
+      const changed = Uint8Array.from(attributes);
+      changed[changed.length - 1] = changed[changed.length - 1]! ^ 0x01;
+      return changed;
+    };
+    const h = await server(service);
+    const { sealedKey } = await complete(h);
+    expect(await h.files.get(sealedKey)).toBeNull();
+    expect(completedMails(h)).toHaveLength(0);
+    expect(h.logs.some((l) => l.message.startsWith('job failed'))).toBe(true);
   });
 
   it('asks for the certificate without the key', async () => {
@@ -348,6 +375,29 @@ describe('sealing through the Codevibe seal service', () => {
     expect(sealer.certificates).toEqual([codevibe.certificatePem]);
   });
 
+  it('carries earlier certificates beside a pinned one, so files sealed before still verify', async () => {
+    const service = fakeService(codevibe);
+    service.state.online = false;
+    const sealer = await codevibeSealer({
+      apiKey: API_KEY,
+      serviceUrl: SERVICE,
+      certificates: [codevibe.certificatePem],
+      previousCertificates: [other.certificatePem],
+      fetch: service.fetch,
+    });
+    expect(service.state.calls).toHaveLength(0);
+    expect(sealer.trust?.fingerprints).toEqual([other.sha256]);
+    // A file sealed with the earlier certificate verifies against this sealer's trust.
+    const before = await defaultPdfEngine.seal(pdf, {
+      p12: other.p12,
+      passphrase: other.passphrase,
+    } as never);
+    const check = await verify(before, {
+      trust: { fingerprints: [codevibe.sha256, ...(sealer.trust?.fingerprints ?? [])] },
+    });
+    expect(check.valid).toBe(true);
+  });
+
   it('says so when the certificate cannot be read at start-up', async () => {
     const service = fakeService(codevibe);
     service.state.online = false;
@@ -382,24 +432,37 @@ describe('sealing through the Codevibe seal service', () => {
         certificates: [codevibe.certificatePem],
         fetch: service.fetch,
       });
-    const data = new Uint8Array(Buffer.from('signed attributes'));
+    const documentDigest = new Uint8Array(
+      createHash('sha256').update('the bytes of a document the seal covers').digest(),
+    );
 
-    it('returns the signature the certificate verifies', async () => {
+    it('returns attributes the service built and a signature the certificate verifies', async () => {
       const service = fakeService(codevibe);
-      const signature = await signer(service).sign(data);
+      const sealed = await signer(service).signDocumentDigest!(documentDigest);
       const key = new X509Certificate(codevibe.certificatePem).publicKey;
       const { verify: check } = await import('node:crypto');
-      expect(check('RSA-SHA256', data, key, signature)).toBe(true);
-      expect(service.signCalls()[0]!.body!.digest).toBe(
-        createHash('sha256').update(data).digest('hex'),
+      expect(check('RSA-SHA256', sealed.signedAttributes, key, sealed.signature)).toBe(true);
+      expect(service.signCalls()[0]!.body!.documentDigest).toBe(
+        Buffer.from(documentDigest).toString('hex'),
       );
       expect(service.signCalls()[0]!.body).not.toHaveProperty('sealedFor');
+      expect(service.signCalls()[0]!.body).not.toHaveProperty('digest');
+    });
+
+    it('never sends bytes built here to be signed', async () => {
+      const service = fakeService(codevibe);
+      const data = new Uint8Array(Buffer.from('signed attributes built by a caller'));
+      await expect(signer(service).sign(data)).rejects.toMatchObject({
+        code: 'SEAL_FAILED',
+        details: { reason: 'signer_needs_document_digest' },
+      });
+      expect(service.state.calls).toHaveLength(0);
     });
 
     it('asks again under the same request id, so a retry is charged once', async () => {
       const service = fakeService(codevibe);
-      await signer(service).sign(data);
-      await signer(service).sign(data);
+      await signer(service).signDocumentDigest!(documentDigest);
+      await signer(service).signDocumentDigest!(documentDigest);
       const [first, second] = service.signCalls();
       expect(first!.body!.requestId).toBe(second!.body!.requestId);
     });
@@ -412,6 +475,20 @@ describe('sealing through the Codevibe seal service', () => {
         new Response(
           JSON.stringify({
             requestId: '00000000-0000-4000-8000-000000000000',
+            algorithm: SEAL_SERVICE_ALGORITHM,
+            documentDigest: Buffer.from(documentDigest).toString('hex'),
+            signedAttributes: 'AAAA',
+            signature: 'AAAA',
+            certificateSha256: 'a'.repeat(64),
+          }),
+          { status: 200 },
+        ),
+      ],
+      [
+        'an answer in the old form, without signed attributes',
+        new Response(
+          JSON.stringify({
+            requestId: sealRequestId(Buffer.from(documentDigest).toString('hex')),
             algorithm: SEAL_SERVICE_ALGORITHM,
             signature: 'AAAA',
             certificateSha256: 'a'.repeat(64),
@@ -427,7 +504,9 @@ describe('sealing through the Codevibe seal service', () => {
         certificates: [codevibe.certificatePem],
         fetch: stub,
       });
-      await expect(made.sign(data)).rejects.toBeInstanceOf(SealServiceError);
+      await expect(made.signDocumentDigest!(documentDigest)).rejects.toBeInstanceOf(
+        SealServiceError,
+      );
     });
 
     it('needs a key and the certificate', () => {
@@ -525,6 +604,19 @@ describe('seal service configuration from the environment', () => {
     }).server;
     expect(seal.service).toMatchObject({ url: 'https://staging.sign.example.com/api' });
     expect(seal.service?.certificates).toHaveLength(1);
+    expect(seal.service).not.toHaveProperty('previousCertificates');
+  });
+
+  it('takes the certificates the service sealed with before', () => {
+    const pem = createDevSeal({ commonName: 'Pinned' }).certificatePem;
+    const earlier = createDevSeal({ commonName: 'Earlier' }).certificatePem;
+    const { seal } = configFromEnv({
+      ...BASE,
+      CODEVIBE_SEAL_API_KEY: API_KEY,
+      CODEVIBE_SEAL_CERTIFICATES_BASE64: Buffer.from(pem).toString('base64'),
+      CODEVIBE_SEAL_PREVIOUS_CERTIFICATES_BASE64: Buffer.from(earlier).toString('base64'),
+    }).server;
+    expect(seal.service?.previousCertificates).toEqual([earlier.trim()]);
   });
 
   it('refuses a certificate of its own and the service together', () => {

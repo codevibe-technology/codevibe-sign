@@ -19,6 +19,7 @@ import {
   parseCertificate,
   placeholderSize,
   sealProvider,
+  signDocumentDigestOf,
   timestamper,
   type SealOptions,
 } from './seal';
@@ -442,6 +443,7 @@ export async function countersign(pdfBytes: Uint8Array, options: SealOptions): P
         chain,
         chainDer,
         sign: (data) => signer.sign(data),
+        ...signDocumentDigestOf(signer),
         ...(timestamp ? { timestamp } : {}),
       },
     );

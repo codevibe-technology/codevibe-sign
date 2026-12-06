@@ -1,11 +1,12 @@
+import { createHash, createPublicKey, verify as cryptoVerify } from 'node:crypto';
+import { createDevSeal, p12Signer, seal, verify as verifyPdf } from '@codevibe_technology/sign-pdf';
 import {
-  constants,
-  createHash,
-  generateKeyPairSync,
-  privateEncrypt,
-  publicDecrypt,
-} from 'node:crypto';
-import { memoryRateLimiter, SEAL_SERVICE_ALGORITHM } from '@codevibe_technology/sign-server';
+  codevibeSealSigner,
+  memoryRateLimiter,
+  SEAL_SERVICE_ALGORITHM,
+} from '@codevibe_technology/sign-server';
+import forge from 'node-forge';
+import { PDFDocument } from 'pdf-lib';
 import { describe, expect, it, vi } from 'vitest';
 import type { Plan } from '@/lib/plans';
 import { memorySealStore, type MemorySealAccount } from './memory-store';
@@ -20,16 +21,20 @@ import {
 const API_KEY = 'cvs_live_test_key_for_the_seal_service_0001';
 const OTHER_KEY = 'cvs_live_test_key_for_the_seal_service_0002';
 const hash = (value: string) => createHash('sha256').update(value).digest('hex');
-const DIGEST = hash('the signed attributes of a file');
+const DIGEST = hash('the bytes of a document a seal covers');
 const REQUEST_ID = '0b0e4d5c-6f3a-4c1e-9a55-1f2e3d4c5b6a';
 const OTHER_REQUEST_ID = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
 const NOW = new Date('2026-12-05T10:00:00.000Z');
 const CERTIFICATE_SHA = 'ab'.repeat(32);
 
-const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
-
-/** A SHA-256 DigestInfo, what RSASSA-PKCS1-v1_5 signs. */
-const DIGEST_INFO = Buffer.from('3031300d060960864801650304020105000420', 'hex');
+/** The seal key of the service in these tests. */
+const SEAL = createDevSeal({ commonName: 'Codevibe Sign', organization: 'Codevibe Technology' });
+const sealKey = p12Signer({ p12: SEAL.p12, passphrase: SEAL.passphrase });
+const publicKey = createPublicKey(SEAL.certificatePem);
+const signedDigestOf = (body: unknown) =>
+  createHash('sha256')
+    .update(Buffer.from((body as { signedAttributes: string }).signedAttributes, 'base64'))
+    .digest('hex');
 
 function holder(overrides: Partial<SealKeyHolder> = {}): SealKeyHolder {
   return {
@@ -38,11 +43,8 @@ function holder(overrides: Partial<SealKeyHolder> = {}): SealKeyHolder {
       sha256: CERTIFICATE_SHA,
     }),
     previous: async () => [],
-    signDigest: async (digest) =>
-      privateEncrypt(
-        { key: privateKey, padding: constants.RSA_PKCS1_PADDING },
-        Buffer.concat([DIGEST_INFO, Buffer.from(digest)]),
-      ),
+    sealDocumentDigest: (documentDigest, signingTime) =>
+      sealKey.sealDocumentDigest(documentDigest, { signingTime }),
     ...overrides,
   };
 }
@@ -53,6 +55,8 @@ interface Setup {
   limits?: Partial<SealLimits>;
   includedPlans?: Plan[];
   keyHolder?: () => SealKeyHolder;
+  /** A clock that does not move while the service waits for the next second. */
+  stuckClock?: boolean;
 }
 
 function setup(options: Setup = {}) {
@@ -76,6 +80,7 @@ function setup(options: Setup = {}) {
   const lines: { message: string; meta: unknown }[] = [];
   let clock = NOW.getTime();
   let seals = 0;
+  const waits: number[] = [];
   const service = createSealService({
     store: memory.store,
     keyHolder: options.keyHolder ?? (() => holder()),
@@ -86,11 +91,17 @@ function setup(options: Setup = {}) {
     limits: options.limits,
     settingsUrl: 'https://sign.example/dashboard',
     log: (message, meta) => lines.push({ message, meta }),
+    // Waiting is the clock moving on; no test sleeps.
+    wait: async (ms) => {
+      waits.push(ms);
+      if (!options.stuckClock) clock += ms;
+    },
   });
   return {
     ...memory,
     service,
     lines,
+    waits,
     advance: (ms: number) => {
       clock += ms;
     },
@@ -98,7 +109,11 @@ function setup(options: Setup = {}) {
 }
 
 function request(
-  body: unknown = { digest: DIGEST, algorithm: SEAL_SERVICE_ALGORITHM, requestId: REQUEST_ID },
+  body: unknown = {
+    documentDigest: DIGEST,
+    algorithm: SEAL_SERVICE_ALGORITHM,
+    requestId: REQUEST_ID,
+  },
   overrides: Partial<SealHttpRequest> = {},
 ): SealHttpRequest {
   return {
@@ -114,7 +129,7 @@ const errorOf = (answer: { body: unknown }) => (answer.body as { error: string }
 const messageOf = (answer: { body: unknown }) => (answer.body as { message: string }).message;
 
 describe('POST /v1/seal/sign', () => {
-  it('signs the digest, logs the seal and takes one credit', async () => {
+  it('seals the document digest, logs the seal and takes one credit', async () => {
     const t = setup();
     const answer = await t.service.sign(request());
     expect(answer.status).toBe(200);
@@ -124,12 +139,15 @@ describe('POST /v1/seal/sign', () => {
       'algorithm',
       'certificateChain',
       'certificateSha256',
+      'documentDigest',
       'loggedAt',
       'requestId',
       'sealId',
       'signature',
+      'signedAttributes',
     ]);
     expect(body).toMatchObject({
+      documentDigest: DIGEST,
       requestId: REQUEST_ID,
       sealId: 'seal_1',
       algorithm: SEAL_SERVICE_ALGORITHM,
@@ -137,13 +155,15 @@ describe('POST /v1/seal/sign', () => {
       certificateSha256: CERTIFICATE_SHA,
       loggedAt: NOW.toISOString(),
     });
-    // The signature really is over the digest that was sent.
+    // The signature is over the attributes the service built and returned.
     expect(
-      publicDecrypt(
-        { key: publicKey, padding: constants.RSA_PKCS1_PADDING },
+      cryptoVerify(
+        'sha256',
+        Buffer.from(body.signedAttributes as string, 'base64'),
+        publicKey,
         Buffer.from(body.signature as string, 'base64'),
-      ).toString('hex'),
-    ).toBe(Buffer.concat([DIGEST_INFO, Buffer.from(DIGEST, 'hex')]).toString('hex'));
+      ),
+    ).toBe(true);
     expect(t.accounts.get('acct_1')?.credits).toBe(4);
     expect(t.log).toHaveLength(1);
     expect(t.log[0]).toMatchObject({
@@ -151,42 +171,359 @@ describe('POST /v1/seal/sign', () => {
       apiKeyId: 'key_1',
       digest: DIGEST,
       sealedFor: 'Acme Private Limited',
+      namedCustomer: null,
       billed: true,
     });
   });
 
-  it('logs who the file was sealed for when the request names it', async () => {
-    const t = setup();
-    await t.service.sign(
+  describe('who a seal is for', () => {
+    const named = (sealedFor: string, requestId = REQUEST_ID) =>
       request({
-        digest: DIGEST,
+        documentDigest: DIGEST,
         algorithm: SEAL_SERVICE_ALGORITHM,
-        requestId: REQUEST_ID,
-        sealedFor: '  Utkarsh   Traders ',
-      }),
-    );
-    expect(t.log[0]?.sealedFor).toBe('Utkarsh Traders');
-    expect(await t.service.lookup(DIGEST)).toEqual({
-      sealId: 'seal_1',
-      sealedFor: 'Utkarsh Traders',
-      sealedAt: NOW.toISOString(),
+        requestId,
+        sealedFor,
+      });
+
+    it('refuses an ordinary verified account that names somebody else', async () => {
+      // The attack: a verified account ("Acme Private Limited") seals a file of its own
+      // making and says it is for a bank, so the public verify page says
+      // "Sealed by Codevibe for Victim Bank Limited".
+      const t = setup();
+      const answer = await t.service.sign(named('Victim Bank Limited'));
+      expect(answer.status).toBe(400);
+      expect(errorOf(answer)).toBe('bad_request');
+      // The refusal says what to do.
+      expect(messageOf(answer)).toContain('"Acme Private Limited"');
+      expect(messageOf(answer)).toContain('left out');
+      expect(messageOf(answer)).toContain('https://sign.example/dashboard');
+      // Nothing was signed, logged or charged, and no log line names the bank.
+      expect(JSON.stringify(answer.body)).not.toContain('signature');
+      expect(t.log).toHaveLength(0);
+      expect(t.accounts.get('acct_1')?.credits).toBe(5);
+    });
+
+    it('seals for the verified organisation whatever spelling of it the request sends', async () => {
+      const t = setup();
+      const answer = await t.service.sign(named('  acme   PRIVATE limited '));
+      expect(answer.status).toBe(200);
+      expect(t.log[0]).toMatchObject({ sealedFor: 'Acme Private Limited', namedCustomer: null });
+      expect(await t.service.lookup(signedDigestOf(answer.body))).toEqual({
+        sealId: 'seal_1',
+        sealedFor: 'Acme Private Limited',
+        sealedAt: NOW.toISOString(),
+      });
+    });
+
+    it('lets no kind of ordinary account name somebody else', async () => {
+      for (const account of [
+        { plan: 'cloud' as Plan },
+        { credits: 500 },
+        { organisationName: 'Victim Bank Limited (India) Pvt Ltd' },
+      ]) {
+        const t = setup({ account, includedPlans: ['cloud'] });
+        const answer = await t.service.sign(named('Victim Bank Limited'));
+        expect(answer.status).toBe(400);
+        expect(t.log).toHaveLength(0);
+      }
+    });
+
+    it('seals for the internal account, and keeps the customer it names in the log only', async () => {
+      const t = setup({ account: { internal: true, organisationName: 'Hrvibe' } });
+      const answer = await t.service.sign(named('  Utkarsh   Traders '));
+      expect(answer.status).toBe(200);
+      // The seal is for the verified account. The customer's name is the account's word,
+      // kept for the service's own records.
+      expect(t.log[0]).toMatchObject({ sealedFor: 'Hrvibe', namedCustomer: 'Utkarsh Traders' });
+      // Nothing public carries it: not the answer to the caller, not the verify lookup.
+      expect(JSON.stringify(answer.body)).not.toContain('Utkarsh');
+      const found = await t.service.lookup(signedDigestOf(answer.body));
+      expect(found).toEqual({
+        sealId: 'seal_1',
+        sealedFor: 'Hrvibe',
+        sealedAt: NOW.toISOString(),
+      });
+      expect(JSON.stringify(found)).not.toContain('Utkarsh');
+    });
+
+    it('lets an internal account put nothing in front of its own name', async () => {
+      // The attack: text of the caller's choosing that leads the public line, such as
+      // "Victim Bank Limited" or a name that hides the rest with direction marks.
+      const t = setup({ account: { internal: true, organisationName: 'Hrvibe' } });
+      const answer = await t.service.sign(named('Victim Bank Limited'));
+      expect(answer.status).toBe(200);
+      expect(await t.service.lookup(signedDigestOf(answer.body))).toMatchObject({
+        sealedFor: 'Hrvibe',
+      });
+    });
+
+    it('seals for the internal account itself when it names nobody', async () => {
+      const t = setup({ account: { internal: true, organisationName: 'Hrvibe' } });
+      await t.service.sign(request());
+      expect(t.log[0]).toMatchObject({ sealedFor: 'Hrvibe', namedCustomer: null });
+    });
+
+    it('refuses to seal under a stored name that holds invisible characters', async () => {
+      // A name approved or set before names were checked: it is checked when a seal is asked
+      // for, so it never reaches the verify page.
+      for (const organisationName of [
+        'Acme\u202Edtl knaB',
+        'Acme\u200B Private Limited',
+        'Acme\u3164Private Limited',
+        'Acme\u2800Limited',
+      ]) {
+        for (const internal of [false, true]) {
+          const t = setup({ account: { internal, organisationName } });
+          const answer = await t.service.sign(request());
+          expect(answer.status).toBe(403);
+          expect(errorOf(answer)).toBe('not_verified');
+          expect(messageOf(answer)).toContain('cannot be printed');
+          expect(t.log).toHaveLength(0);
+          expect(t.accounts.get('acct_1')?.credits).toBe(5);
+        }
+      }
+    });
+
+    it('refuses an account with no verified name, internal or not', async () => {
+      const t = setup({ account: { internal: true, organisationName: null } });
+      const answer = await t.service.sign(named('Utkarsh Traders'));
+      expect(answer.status).toBe(403);
+      expect(errorOf(answer)).toBe('not_verified');
+      expect(t.log).toHaveLength(0);
+    });
+  });
+
+  describe('what the service signs', () => {
+    it('never signs bytes the caller chose: there is no digest oracle', async () => {
+      // The attack: build signed attributes (or a certificate, or anything) with a signing
+      // time of your choosing, send their SHA-256 as the digest, and get back a signature
+      // that verifies over your bytes.
+      const chosen = Buffer.from(
+        'signed attributes an attacker built, with a time of their choosing',
+      );
+      const t = setup();
+      const answer = await t.service.sign(
+        request({
+          documentDigest: hash(chosen.toString()),
+          algorithm: SEAL_SERVICE_ALGORITHM,
+          requestId: REQUEST_ID,
+        }),
+      );
+      expect(answer.status).toBe(200);
+      const body = answer.body as unknown as { signature: string; signedAttributes: string };
+      const signature = Buffer.from(body.signature, 'base64');
+      expect(cryptoVerify('sha256', chosen, publicKey, signature)).toBe(false);
+      // What it does verify over is the service's own attributes, which only hold the
+      // digest as the message digest of a document.
+      const attributes = Buffer.from(body.signedAttributes, 'base64');
+      expect(cryptoVerify('sha256', attributes, publicKey, signature)).toBe(true);
+      expect(attributes[0]).toBe(0x31);
+      expect(attributes.includes(createHash('sha256').update(chosen).digest())).toBe(true);
+    });
+
+    const secondAccount = (t: ReturnType<typeof setup>) => {
+      t.keys.set(hash(OTHER_KEY), {
+        id: 'key_2',
+        accountId: 'acct_2',
+        scopes: ['seal'],
+        keyHash: hash(OTHER_KEY),
+      });
+      t.accounts.set('acct_2', {
+        status: 'approved',
+        internal: false,
+        organisationName: 'Second Private Limited',
+        plan: 'free',
+        credits: 3,
+      });
+      return request(undefined, { authorization: `Bearer ${OTHER_KEY}` });
+    };
+
+    it('logs each set of signed attributes once, so a file names exactly one account', async () => {
+      // Two accounts seal the same digest in the same second: the attributes would be the
+      // same bytes, and the same file would then answer to both names. The second request
+      // is not turned away for it: the service waits for the next second and signs again.
+      const t = setup();
+      const other = secondAccount(t);
+      t.advance(250);
+      const first = await t.service.sign(request());
+      const second = await t.service.sign(other);
+      expect(second.status).toBe(200);
+      // One wait, to just past the end of the second the first seal was made in.
+      expect(t.waits).toEqual([755]);
+      expect(t.accounts.get('acct_2')?.credits).toBe(2);
+      expect(t.log).toHaveLength(2);
+      // The attributes differ, and each seal has its own line and its own account.
+      expect(signedDigestOf(second.body)).not.toBe(signedDigestOf(first.body));
+      expect(await t.service.lookup(signedDigestOf(first.body))).toMatchObject({
+        sealedFor: 'Acme Private Limited',
+      });
+      expect(await t.service.lookup(signedDigestOf(second.body))).toMatchObject({
+        sealedFor: 'Second Private Limited',
+      });
+      const signingTime = (body: unknown) => (body as { loggedAt: string }).loggedAt;
+      expect(signingTime(second.body)).toBe('2026-12-05T10:00:01.005Z');
+    });
+
+    it('gives up after three tries when the second never ends, and charges nothing', async () => {
+      // Only a clock that does not move can keep the attributes the same: the bound is
+      // there so a request can never wait without end.
+      const t = setup({ stuckClock: true });
+      const other = secondAccount(t);
+      await t.service.sign(request());
+      const second = await t.service.sign(other);
+      expect(second.status).toBe(503);
+      expect(errorOf(second)).toBe('seal_unavailable');
+      expect(second.headers['retry-after']).toBe('2');
+      expect(t.waits).toHaveLength(2);
+      expect(t.accounts.get('acct_2')?.credits).toBe(3);
+      expect(t.log).toHaveLength(1);
+      // The same request goes through once the clock has moved on.
+      t.advance(1000);
+      expect((await t.service.sign(other)).status).toBe(200);
+    });
+
+    it('lets another account delay a caller by one second at most, not turn it away', async () => {
+      // The attack: an account that knows a digest another caller is about to seal keeps
+      // sealing it, so the caller's request collides again and again.
+      const t = setup({ account: { credits: 50 } });
+      const victim = secondAccount(t);
+      for (let round = 0; round < 5; round += 1) {
+        const attacker = await t.service.sign(
+          request({
+            documentDigest: DIGEST,
+            algorithm: SEAL_SERVICE_ALGORITHM,
+            requestId: `0b0e4d5c-6f3a-4c1e-9a55-1f2e3d4c5b${String(round).padStart(2, '0')}`,
+          }),
+        );
+        expect(attacker.status).toBe(200);
+      }
+      const answer = await t.service.sign(victim);
+      expect(answer.status).toBe(200);
+      expect(t.waits.length).toBeGreaterThan(0);
+      expect(Math.max(...t.waits)).toBeLessThanOrEqual(1005);
+    });
+
+    it('refuses the old request form, which sent a digest of signed attributes', async () => {
+      const t = setup();
+      const answer = await t.service.sign(
+        request({ digest: DIGEST, algorithm: SEAL_SERVICE_ALGORITHM, requestId: REQUEST_ID }),
+      );
+      expect(answer.status).toBe(400);
+      expect(messageOf(answer)).toContain('documentDigest');
+      expect(t.log).toHaveLength(0);
+    });
+
+    it('puts its own clock in what it signs, not a time from the caller', async () => {
+      const t = setup();
+      const answer = await t.service.sign(request());
+      const attributes = forge.asn1.fromDer(
+        Buffer.from(
+          (answer.body as unknown as { signedAttributes: string }).signedAttributes,
+          'base64',
+        ).toString('binary'),
+      );
+      const times = (attributes.value as forge.asn1.Asn1[])
+        .filter(
+          (attribute) =>
+            forge.asn1.derToOid((attribute.value as forge.asn1.Asn1[])[0]!.value as string) ===
+            '1.2.840.113549.1.9.5',
+        )
+        .map((attribute) =>
+          forge.asn1
+            .utcTimeToDate(
+              ((attribute.value as forge.asn1.Asn1[])[1]!.value as forge.asn1.Asn1[])[0]!
+                .value as string,
+            )
+            .toISOString(),
+        );
+      expect(times).toEqual([NOW.toISOString()]);
+    });
+
+    it('seals a real PDF end to end through the client, and the log finds it', async () => {
+      const t = setup();
+      const service = createSealService({
+        store: t.store,
+        keyHolder: () =>
+          holder({
+            certificate: async () => ({ chain: [SEAL.certificatePem], sha256: SEAL.sha256 }),
+          }),
+        limiter: memoryRateLimiter(),
+        now: () => new Date(Math.floor(Date.now() / 1000) * 1000),
+        newSealId: () => 'seal_pdf',
+        includedPlans: () => [],
+      });
+      // The service behind a fetch, as a self-hosted server reaches it.
+      const viaService = (async (_url: string | URL | Request, init?: RequestInit) => {
+        const answer = await service.sign({
+          authorization: new Headers(init?.headers).get('authorization'),
+          address: '203.0.113.7',
+          contentType: 'application/json',
+          body: String(init?.body),
+        });
+        return new Response(JSON.stringify(answer.body), { status: answer.status });
+      }) as typeof fetch;
+      const doc = await PDFDocument.create();
+      doc.addPage([300, 300]);
+      const sealed = await seal(await doc.save(), {
+        signer: codevibeSealSigner({
+          apiKey: API_KEY,
+          serviceUrl: 'https://seal.example.test/api',
+          certificates: [SEAL.certificatePem],
+          fetch: viaService,
+        }),
+      });
+      const check = await verifyPdf(sealed, { trust: { fingerprints: [SEAL.sha256] } });
+      expect(check.valid).toBe(true);
+      // The log stores the document digest, and the verify page finds the seal by the
+      // digest of the attributes in the file.
+      expect(t.log).toHaveLength(1);
+      expect(t.log[0]!.digest).toMatch(/^[0-9a-f]{64}$/);
+      expect(t.log[0]!.digest).not.toBe(check.signedDigest);
+      expect(await service.lookup(check.signedDigest!)).toMatchObject({
+        sealId: 'seal_pdf',
+        sealedFor: 'Acme Private Limited',
+      });
+      // The document digest alone finds nothing: asking for a seal over the digest of
+      // somebody else's file puts no name on that file.
+      expect(await service.lookup(t.log[0]!.digest!)).toBeNull();
     });
   });
 
   describe('400 bad_request', () => {
-    const good = { digest: DIGEST, algorithm: SEAL_SERVICE_ALGORITHM, requestId: REQUEST_ID };
+    const good = {
+      documentDigest: DIGEST,
+      algorithm: SEAL_SERVICE_ALGORITHM,
+      requestId: REQUEST_ID,
+    };
     const cases: [string, unknown, Partial<SealHttpRequest>?][] = [
-      ['an uppercase digest', { ...good, digest: DIGEST.toUpperCase() }],
-      ['a short digest', { ...good, digest: DIGEST.slice(2) }],
-      ['a digest that is not text', { ...good, digest: 12 }],
+      ['an uppercase digest', { ...good, documentDigest: DIGEST.toUpperCase() }],
+      ['a short digest', { ...good, documentDigest: DIGEST.slice(2) }],
+      ['a digest that is not text', { ...good, documentDigest: 12 }],
       ['another algorithm', { ...good, algorithm: 'RSASSA-PSS-SHA256' }],
-      ['no algorithm', { digest: DIGEST, requestId: REQUEST_ID }],
+      ['no algorithm', { documentDigest: DIGEST, requestId: REQUEST_ID }],
       ['a requestId that is not a UUID', { ...good, requestId: 'one' }],
       ['an uppercase requestId', { ...good, requestId: REQUEST_ID.toUpperCase() }],
       ['a field that is not in the contract', { ...good, document: 'JVBERi0=' }],
       ['a sealedFor that is too long', { ...good, sealedFor: 'x'.repeat(201) }],
       ['a sealedFor that is not text', { ...good, sealedFor: { name: 'x' } }],
       ['a sealedFor with control characters', { ...good, sealedFor: 'Acme\u0000Ltd' }],
+      ['a sealedFor with a direction override', { ...good, sealedFor: 'Acme\u202Edtl knaB' }],
+      ['a sealedFor with a zero-width mark', { ...good, sealedFor: 'Acme\u200B Private Limited' }],
+      [
+        'a sealedFor with a direction isolate',
+        { ...good, sealedFor: '\u2066Acme Private Limited\u2069' },
+      ],
+      ['a sealedFor with a byte order mark', { ...good, sealedFor: '\uFEFFAcme Private Limited' }],
+      [
+        'a sealedFor with a joiner between Latin letters',
+        { ...good, sealedFor: 'Ac\u200Dme Limited' },
+      ],
+      ['a sealedFor with a joiner at its end', { ...good, sealedFor: 'रक्षा ट्रेडर्स\u200D' }],
+      ['a sealedFor with a Hangul filler', { ...good, sealedFor: 'Acme\u3164Private Limited' }],
+      ['a sealedFor with a Hangul choseong filler', { ...good, sealedFor: 'Acme\u115F Limited' }],
+      ['a sealedFor with a Hangul jungseong filler', { ...good, sealedFor: 'Acme\u1160 Limited' }],
+      ['a sealedFor with a halfwidth Hangul filler', { ...good, sealedFor: 'Acme\uFFA0Limited' }],
+      ['a sealedFor with a blank Braille pattern', { ...good, sealedFor: 'Acme\u2800Limited' }],
       ['a list', [good]],
       ['text that is not JSON', '{digest'],
       ['another content type', good, { contentType: 'text/plain' }],
@@ -202,8 +539,19 @@ describe('POST /v1/seal/sign', () => {
       expect(t.accounts.get('acct_1')?.credits).toBe(5);
     });
 
+    it('takes an Indian name written with a joiner inside a word', async () => {
+      const t = setup({ account: { internal: true } });
+      const sealedFor = 'श्री रक्\u200Dषा ट्रेडर्स';
+      const answer = await t.service.sign(request({ ...good, sealedFor }));
+      expect(answer.status).toBe(200);
+      expect(t.log[0]).toMatchObject({ namedCustomer: sealedFor });
+      // And as the verified name of an account.
+      const own = setup({ account: { organisationName: sealedFor } });
+      expect((await own.service.sign(request())).status).toBe(200);
+    });
+
     it('takes a sealedFor of exactly 200 characters', async () => {
-      const t = setup();
+      const t = setup({ account: { internal: true } });
       const answer = await t.service.sign(request({ ...good, sealedFor: 'x'.repeat(200) }));
       expect(answer.status).toBe(200);
     });
@@ -277,14 +625,14 @@ describe('POST /v1/seal/sign', () => {
     it('refuses when the last credit went to another request meanwhile', async () => {
       const t = setup({ account: { credits: 1 } });
       const account = t.accounts.get('acct_1')!;
-      const signDigest = holder().signDigest;
+      const sealDocumentDigest = holder().sealDocumentDigest;
       const service = createSealService({
         store: t.store,
         keyHolder: () =>
           holder({
-            signDigest: async (digest) => {
+            sealDocumentDigest: async (digest, at) => {
               account.credits = 0; // spent elsewhere while this one was being signed
-              return signDigest(digest);
+              return sealDocumentDigest(digest, at);
             },
           }),
         limiter: memoryRateLimiter(),
@@ -302,7 +650,11 @@ describe('POST /v1/seal/sign', () => {
       const t = setup({ account: { credits: 1 } });
       expect((await t.service.sign(request())).status).toBe(200);
       const second = await t.service.sign(
-        request({ digest: DIGEST, algorithm: SEAL_SERVICE_ALGORITHM, requestId: OTHER_REQUEST_ID }),
+        request({
+          documentDigest: DIGEST,
+          algorithm: SEAL_SERVICE_ALGORITHM,
+          requestId: OTHER_REQUEST_ID,
+        }),
       );
       expect(second.status).toBe(402);
       expect(t.accounts.get('acct_1')?.credits).toBe(0);
@@ -374,7 +726,7 @@ describe('POST /v1/seal/sign', () => {
       await t.service.sign(request());
       const answer = await t.service.sign(
         request({
-          digest: hash('another'),
+          documentDigest: hash('another'),
           algorithm: SEAL_SERVICE_ALGORITHM,
           requestId: REQUEST_ID,
         }),
@@ -385,14 +737,47 @@ describe('POST /v1/seal/sign', () => {
       expect(t.accounts.get('acct_1')?.credits).toBe(4);
     });
 
+    it('says so when the requestId belongs to a seal made before the service changed', async () => {
+      // A line logged before the service kept the document digest: its digest and signed
+      // attributes are null. The request cannot be compared with it, so the answer must not
+      // claim it was "used for another digest".
+      const t = setup();
+      t.log.push({
+        sealId: 'seal_old',
+        accountId: 'acct_1',
+        apiKeyId: 'key_1',
+        requestId: REQUEST_ID,
+        digest: null,
+        sealedFor: 'Acme Private Limited',
+        namedCustomer: null,
+        certificateSha256: CERTIFICATE_SHA,
+        signedAttributes: null,
+        signedDigest: hash('what the old service signed'),
+        signature: 'AAAA',
+        billed: true,
+        loggedAt: new Date('2026-12-01T10:00:00.000Z'),
+      } as unknown as (typeof t.log)[number]);
+      for (const documentDigest of [DIGEST, hash('another')]) {
+        const answer = await t.service.sign(
+          request({ documentDigest, algorithm: SEAL_SERVICE_ALGORITHM, requestId: REQUEST_ID }),
+        );
+        expect(answer.status).toBe(409);
+        expect(errorOf(answer)).toBe('replay');
+        expect(messageOf(answer)).toContain('before the service changed how it signs');
+        expect(messageOf(answer)).not.toContain('another digest');
+      }
+      expect(t.log).toHaveLength(1);
+      expect(t.accounts.get('acct_1')?.credits).toBe(5);
+    });
+
     it('refuses when another digest took the requestId while this one was being signed', async () => {
       const t = setup();
-      const signDigest = holder().signDigest;
+      const sealDocumentDigest = holder().sealDocumentDigest;
       const service = createSealService({
         store: t.store,
         keyHolder: () =>
           holder({
-            signDigest: async (digest) => {
+            sealDocumentDigest: async (digest, at) => {
               await t.store.record(
                 {
                   sealId: 'seal_race',
@@ -401,13 +786,16 @@ describe('POST /v1/seal/sign', () => {
                   requestId: REQUEST_ID,
                   digest: hash('the other one'),
                   sealedFor: 'Acme',
+                  namedCustomer: null,
                   certificateSha256: CERTIFICATE_SHA,
+                  signedAttributes: 'AAAA',
+                  signedDigest: hash('other attributes'),
                   signature: 'AAAA',
                   charge: true,
                 },
                 NOW,
               );
-              return signDigest(digest);
+              return sealDocumentDigest(digest, at);
             },
           }),
         limiter: memoryRateLimiter(),
@@ -439,7 +827,11 @@ describe('POST /v1/seal/sign', () => {
       await t.service.sign(request());
       const answer = await t.service.sign(
         request(
-          { digest: hash('beta file'), algorithm: SEAL_SERVICE_ALGORITHM, requestId: REQUEST_ID },
+          {
+            documentDigest: hash('beta file'),
+            algorithm: SEAL_SERVICE_ALGORITHM,
+            requestId: REQUEST_ID,
+          },
           { authorization: `Bearer ${OTHER_KEY}` },
         ),
       );
@@ -450,7 +842,7 @@ describe('POST /v1/seal/sign', () => {
 
   describe('429 rate_limited', () => {
     const next = (n: number) => ({
-      digest: hash(`file ${n}`),
+      documentDigest: hash(`file ${n}`),
       algorithm: SEAL_SERVICE_ALGORITHM,
       requestId: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`,
     });
@@ -525,7 +917,7 @@ describe('POST /v1/seal/sign', () => {
       const t = setup({
         keyHolder: () =>
           holder({
-            signDigest: async () => {
+            sealDocumentDigest: async () => {
               throw new Error('hsm timeout');
             },
           }),
@@ -563,11 +955,13 @@ describe('POST /v1/seal/sign', () => {
 
   describe('accounts that are not billed', () => {
     it('an internal account seals with no verification and no credits, and is never charged', async () => {
-      const t = setup({ account: { internal: true, status: null, credits: 0 } });
+      const t = setup({
+        account: { internal: true, status: null, credits: 0, organisationName: 'Hrvibe' },
+      });
       for (let n = 1; n <= 3; n += 1) {
         const answer = await t.service.sign(
           request({
-            digest: hash(`payslip ${n}`),
+            documentDigest: hash(`payslip ${n}`),
             algorithm: SEAL_SERVICE_ALGORITHM,
             requestId: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`,
             sealedFor: 'Utazzo World',
@@ -613,10 +1007,13 @@ describe('POST /v1/seal/sign', () => {
       'certificateSha256',
       'digest',
       'loggedAt',
+      'namedCustomer',
       'requestId',
       'sealId',
       'sealedFor',
       'signature',
+      'signedAttributes',
+      'signedDigest',
     ]);
   });
 
@@ -669,10 +1066,14 @@ describe('GET /v1/seal/certificates', () => {
 });
 
 describe('the seal log lookup', () => {
-  it('finds a logged digest and nothing else', async () => {
+  it('finds a seal by the digest of its signed attributes and by nothing else', async () => {
     const t = setup();
-    await t.service.sign(request());
-    expect(await t.service.lookup(DIGEST)).toMatchObject({ sealedFor: 'Acme Private Limited' });
+    const answer = await t.service.sign(request());
+    expect(await t.service.lookup(signedDigestOf(answer.body))).toMatchObject({
+      sealedFor: 'Acme Private Limited',
+    });
+    // Not by the document digest a caller sent.
+    expect(await t.service.lookup(DIGEST)).toBeNull();
     expect(await t.service.lookup(hash('never sealed'))).toBeNull();
     expect(await t.service.lookup("' or 1=1 --")).toBeNull();
   });

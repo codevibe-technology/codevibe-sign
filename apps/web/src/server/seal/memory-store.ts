@@ -18,7 +18,7 @@ export interface MemorySealAccount {
 export function memorySealStore() {
   const keys = new Map<string, SealKey>();
   const accounts = new Map<string, MemorySealAccount>();
-  const log: (SealLogEntry & { apiKeyId: string; billed: boolean })[] = [];
+  const log: (SealLogEntry & { apiKeyId: string; billed: boolean; signedDigest: string })[] = [];
 
   const store: SealStore = {
     async findKey(keyHash) {
@@ -43,6 +43,7 @@ export function memorySealStore() {
         (e) => e.accountId === seal.accountId && e.requestId === seal.requestId,
       );
       if (existing) return { outcome: 'exists', entry: existing };
+      if (log.some((e) => e.signedDigest === seal.signedDigest)) return { outcome: 'busy' };
       if (seal.charge) {
         const account = accounts.get(seal.accountId);
         if (!account || account.credits < 1) return { outcome: 'no_credits' };
@@ -53,8 +54,8 @@ export function memorySealStore() {
       log.push(entry);
       return { outcome: 'recorded', entry };
     },
-    async findByDigest(digest) {
-      const entry = log.find((e) => e.digest === digest);
+    async findBySignedDigest(signedDigest) {
+      const entry = log.find((e) => e.signedDigest === signedDigest);
       return entry
         ? {
             sealId: entry.sealId,

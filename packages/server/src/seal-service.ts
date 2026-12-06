@@ -1,12 +1,15 @@
 import { createHash, X509Certificate } from 'node:crypto';
+import { SignError } from '@codevibe_technology/sign-core';
 import type { SealProvider } from './engine';
 import type { ExternalSealer, SealerDetails } from './options';
 
 /**
  * The Codevibe seal service: Codevibe Sign's own seal key, used over HTTPS by a server that
- * does not hold it. The server builds the signature itself and sends only the SHA-256 of a
- * few hundred bytes of signed attributes, so no document ever leaves it. This file holds the
- * wire format both sides share and the client a self-hosted server seals through.
+ * does not hold it. The server sends only the SHA-256 message digest of the document, so no
+ * document ever leaves it. The service builds the signed attributes of the seal itself
+ * (content type, that digest, its own signing time and its certificate), signs them and
+ * returns both; it never signs bytes a caller built. This file holds the wire format both
+ * sides share and the client a self-hosted server seals through.
  */
 
 /** Where the service is, without `/v1/...`. */
@@ -30,12 +33,19 @@ export type SealServiceErrorCode =
 
 /** Body of `POST /v1/seal/sign`. Unknown keys are refused. */
 export interface SealSignRequest {
-  /** SHA-256 of the bytes to sign, 64 lowercase hex characters. */
-  digest: string;
+  /**
+   * SHA-256 of the document bytes the seal covers (the PDF's ByteRange content), which becomes
+   * the CMS message digest: 64 lowercase hex characters. Not a digest of signed attributes.
+   */
+  documentDigest: string;
   algorithm: typeof SEAL_SERVICE_ALGORITHM;
   /** A UUID. The same id with the same digest answers the same seal again, charged once. */
   requestId: string;
-  /** Who the document is sealed for, as the verify page will name them. */
+  /**
+   * Leave it out: the seal is for the verified organisation of the account. An account may
+   * send its own verified name; any other name is refused. Only Codevibe's own platform
+   * accounts may name the customer they seal for, and the verify page then names both.
+   */
   sealedFor?: string;
 }
 
@@ -43,7 +53,15 @@ export interface SealSignResponse {
   requestId: string;
   sealId: string;
   algorithm: typeof SEAL_SERVICE_ALGORITHM;
-  /** The raw signature value, base64. */
+  /** The digest the request sent, as it stands in the signed attributes. */
+  documentDigest: string;
+  /**
+   * The CMS signed attributes the service built and signed, as the DER of their
+   * `SET OF Attribute`, base64: content type `id-data`, the message digest, the signing time
+   * by the service's clock and signing-certificate-v2. Embed them unchanged.
+   */
+  signedAttributes: string;
+  /** The raw signature value over `signedAttributes`, base64. */
   signature: string;
   /** The seal certificate first, then the certificates that issued it, as PEM. */
   certificateChain: string[];
@@ -86,8 +104,9 @@ export interface CodevibeSealOptions extends SealerDetails {
   /** Base URL of the service. Default `https://sign.codevibe.in/api`. Must be https. */
   serviceUrl?: string;
   /**
-   * Who documents are sealed for, as the public verify page names them: your organisation.
-   * Up to 200 characters. Without it the verify page names the account.
+   * Leave it out: documents are sealed for the verified organisation of the account, and
+   * the public verify page names it. The service refuses any other name. Only Codevibe's own
+   * platform accounts may name the customer they seal for. Up to 200 characters.
    */
   sealedFor?: string;
   /**
@@ -95,6 +114,12 @@ export interface CodevibeSealOptions extends SealerDetails {
    * the service for them. Without it `codevibeSealer` reads them from the service once.
    */
   certificates?: (string | Uint8Array)[];
+  /**
+   * Certificates the service sealed with before, as PEM or DER, beside pinned
+   * `certificates`: files sealed with them still verify on this server. Without pinned
+   * `certificates` the service's own list of earlier certificates is used as well.
+   */
+  previousCertificates?: (string | Uint8Array)[];
   /** How long one request may take. Default 15 seconds. */
   timeoutMs?: number;
   fetch?: typeof fetch;
@@ -144,7 +169,7 @@ function checkedSealedFor(value: string | undefined): string | undefined {
 }
 
 /**
- * A request id made from the digest, so the same seal asked for again (a retry after a lost
+ * A request id made from the document digest, so the same seal asked for again (a retry after a lost
  * answer, a restart) is the same request to the service and is charged once.
  */
 export function sealRequestId(digest: string): string {
@@ -323,11 +348,23 @@ export function codevibeSealSigner(
   return {
     kind: 'codevibe-seal',
     certificateChain: async () => chain,
-    async sign(data) {
-      const digest = createHash('sha256').update(data).digest('hex');
-      const requestId = sealRequestId(digest);
+    async sign() {
+      // The service signs only attributes it built itself. Nothing built here is ever sent
+      // to be signed, so there is no request this could make.
+      throw new SignError(
+        'SEAL_FAILED',
+        'The Codevibe seal service signs a document digest, not bytes built here. Seal with seal() or countersign() of sign-pdf 0.5 or later.',
+        { option: 'signer', provider: 'codevibe-seal', reason: 'signer_needs_document_digest' },
+      );
+    },
+    async signDocumentDigest(sha256) {
+      const documentDigest = Buffer.from(sha256).toString('hex');
+      if (!HEX_64.test(documentDigest)) {
+        throw new SignError('VALIDATION', 'A SHA-256 digest is 32 bytes.', { field: 'sha256' });
+      }
+      const requestId = sealRequestId(documentDigest);
       const body: SealSignRequest = {
-        digest,
+        documentDigest,
         algorithm: SEAL_SERVICE_ALGORITHM,
         requestId,
         ...(sealedFor ? { sealedFor } : {}),
@@ -343,8 +380,11 @@ export function codevibeSealSigner(
         !answer ||
         answer.requestId !== requestId ||
         answer.algorithm !== SEAL_SERVICE_ALGORITHM ||
+        answer.documentDigest !== documentDigest ||
         typeof answer.signature !== 'string' ||
         !BASE64.test(answer.signature) ||
+        typeof answer.signedAttributes !== 'string' ||
+        !BASE64.test(answer.signedAttributes) ||
         typeof answer.certificateSha256 !== 'string'
       ) {
         throw new SealServiceError(
@@ -360,7 +400,12 @@ export function codevibeSealSigner(
           status,
         );
       }
-      return new Uint8Array(Buffer.from(answer.signature, 'base64'));
+      // `seal()` checks these attributes against the document and the pinned certificate, and
+      // the signature against that certificate, before anything is written.
+      return {
+        signedAttributes: new Uint8Array(Buffer.from(answer.signedAttributes, 'base64')),
+        signature: new Uint8Array(Buffer.from(answer.signature, 'base64')),
+      };
     },
   };
 }
@@ -372,7 +417,7 @@ export function codevibeSealSigner(
  * reached then.
  *
  * ```ts
- * const sealer = await codevibeSealer({ apiKey: process.env.CODEVIBE_SEAL_API_KEY!, sealedFor: 'Acme Ltd' });
+ * const sealer = await codevibeSealer({ apiKey: process.env.CODEVIBE_SEAL_API_KEY! });
  * const server = createSignServer({ sealer, ...rest });
  * ```
  *
@@ -388,12 +433,13 @@ export async function codevibeSealer(options: CodevibeSealOptions): Promise<Exte
     serviceUrl,
     sealedFor,
     certificates: pinned,
+    previousCertificates,
     timeoutMs,
     fetch: fetchWith,
     ...details
   } = options;
   let certificates = pinned;
-  let earlier: string[] = [];
+  let earlier: string[] = (previousCertificates ?? []).map((entry) => fingerprint(derOf(entry)));
   if (!certificates || certificates.length === 0) {
     const published = await fetchSealCertificates({
       ...(serviceUrl !== undefined ? { serviceUrl } : {}),
@@ -401,7 +447,7 @@ export async function codevibeSealer(options: CodevibeSealOptions): Promise<Exte
       ...(fetchWith ? { fetch: fetchWith } : {}),
     });
     certificates = pemBundle(published.current.pem);
-    earlier = published.previous.map((entry) => entry.sha256);
+    earlier = [...earlier, ...published.previous.map((entry) => entry.sha256)];
   }
   const signer = codevibeSealSigner({
     apiKey,

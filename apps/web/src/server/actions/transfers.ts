@@ -114,7 +114,7 @@ export const acceptTransferAction = userAction(
       user,
       { password: input.password, sessionStartedAt: await sessionStartedAt() },
     );
-    const { transfer } = await acceptTransfer(sql, {
+    const { transfer, sealKeysRevoked } = await acceptTransfer(sql, {
       transferId: input.transferId,
       user,
       confirmedBy,
@@ -129,7 +129,7 @@ export const acceptTransferAction = userAction(
     if (owner) await notify('accepted_owner', transfer, owner.email, { recipient });
     await notify('accepted_recipient', transfer, user.email, { recipient });
     refresh(transfer.workspaceSlug);
-    return { slug: transfer.workspaceSlug };
+    return { slug: transfer.workspaceSlug, sealKeysRevoked };
   },
 );
 

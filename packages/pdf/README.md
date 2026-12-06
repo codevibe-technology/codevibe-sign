@@ -308,9 +308,23 @@ later" from a bad file or certificate. The signature it returns is checked again
 certificate before it is written; one made with another key is refused with `details.reason`
 `signature_mismatch`.
 
-`p12Signer()` also has `signDigest(sha256)`: it signs a 32-byte SHA-256 digest computed
-elsewhere and returns the value `sign(data)` would for that data. Use it on the server that
-holds the key when another server sends only the digest of what it needs signed.
+A provider may also have `signDocumentDigest(sha256)`, for a signer that builds the signed
+attributes itself, such as a seal service. `seal()` and `countersign()` then send it only the
+SHA-256 of the bytes the signature covers, check that the attributes it returns are exactly a
+seal's attributes for this document and this certificate (content type, message digest,
+signing time and signing-certificate-v2; anything else is refused with `details.reason`
+`signed_attributes_mismatch`), and embed them unchanged.
+
+`p12Signer()` has the other side of that: `sealDocumentDigest(sha256, { signingTime })` builds
+those attributes around a 32-byte document digest computed elsewhere, signs them and returns
+`{ signedAttributes, signature }`. Use it on the server that holds the key when another server
+sends only its document digest. The caller chooses the digest and nothing else, so the key
+never signs bytes it did not build. (`signDigest`, which signed any 32 bytes, is gone.)
+
+`reissueSealCertificate({ p12, passphrase })` issues a new self-signed certificate for the key
+in a PKCS#12 file with a seal-only profile (`CA:FALSE`, key usage `digitalSignature` and
+`nonRepudiation`, extended key usage `documentSigning`), and returns the new file and the old
+certificate to keep trusted.
 
 The certificate is the operator's, not the signer's: it proves the file has not changed
 since sealing. Signer intent is proven by the certificate page and the audit trail.

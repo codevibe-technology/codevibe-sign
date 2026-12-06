@@ -775,4 +775,81 @@ create index app_seal_log_digest_idx on app_seal_log (digest, logged_at);
 create index app_seal_log_account_idx on app_seal_log (account_id, logged_at desc);
 `,
   },
+  {
+    name: '0026_seal_service_attributes',
+    sql: `
+-- The service now gets the document's message digest and builds the signed attributes of
+-- the seal itself. Columns are only added, so views on this table and code of the release
+-- before keep working while both run.
+--
+-- "digest" keeps its name and its meaning: the SHA-256 the signature was made over, which is
+-- the SHA-256 of the signed attributes. Until now the caller built those; from now on the
+-- service does, and keeps them. The verify page finds a seal by this column.
+alter table app_seal_log
+  -- The document's message digest, as the request sent it. Null on a seal logged before.
+  add column document_digest text check (document_digest ~ '^[0-9a-f]{64}$'),
+  -- The signed attributes the service built, DER as base64. Null on a seal logged before.
+  add column signed_attributes text,
+  -- sealed_for is the verified name of the account. This is the customer an internal
+  -- account named for the seal: its word, not something Codevibe verified.
+  add column named_customer text;
+create index app_seal_log_document_digest_idx on app_seal_log (document_digest, logged_at);
+-- One log line per set of signed attributes, so a seal in a file names exactly one account.
+-- Seals logged before this are left out: nobody is named from them any more.
+create unique index app_seal_log_signed_attributes_key on app_seal_log (digest)
+  where signed_attributes is not null;
+`,
+  },
+  {
+    name: '0027_seal_service_repair',
+    sql: `
+-- 1. 0026 was changed before it was released: its first form renamed "digest" to
+-- "signed_digest" and kept the verified account in "sealed_through". A database that ran
+-- that form is brought to the released shape here. On every other database, which has no
+-- "signed_digest" column, this block does nothing.
+do $$
+begin
+  if exists (
+    select 1 from information_schema.columns
+    where table_schema = current_schema() and table_name = 'app_seal_log'
+      and column_name = 'signed_digest'
+  ) then
+    -- Indexes on the column follow the rename, the unique one over signed attributes too.
+    alter table app_seal_log rename column signed_digest to digest;
+    alter index app_seal_log_signed_digest_idx rename to app_seal_log_digest_idx;
+    alter table app_seal_log add column named_customer text;
+    -- There, a platform's customer was in sealed_for and the verified account beside it.
+    update app_seal_log
+      set named_customer = sealed_for, sealed_for = sealed_through
+      where sealed_through is not null;
+    alter table app_seal_log drop column sealed_through;
+  end if;
+end $$;
+
+-- 2. A key with the seal scope seals in the name of the account and spends its credits, so
+-- from this release only the owner of the account creates one. Keys with that scope that
+-- somebody else created before (a workspace admin, or a person since removed) are revoked
+-- once, here, with an audit line each. The owner creates new ones in Settings, API keys.
+with revoked as (
+  update app_api_keys k
+  set revoked_at = now()
+  from app_workspaces w
+    join app_accounts a on a.id = w.account_id
+  where w.id = k.workspace_id
+    and k.revoked_at is null
+    and 'seal' = any (k.scopes)
+    -- An account that has no owner any more has nobody who could have created the key.
+    and (k.created_by is distinct from a.owner_user_id or a.owner_user_id is null)
+  returning k.id, k.workspace_id, k.created_by, k.name, k.prefix, w.account_id
+)
+insert into app_audit_log (id, workspace_id, account_id, actor_id, action, target, data)
+select 'aud_' || md5(random()::text || clock_timestamp()::text || id), workspace_id,
+  account_id, null, 'api_key.seal_revoked', id,
+  jsonb_build_object(
+    'reason', 'created_by_not_account_owner', 'by', 'migration 0027_seal_service_repair',
+    'name', name, 'prefix', prefix, 'createdBy', created_by
+  )
+from revoked;
+`,
+  },
 ];

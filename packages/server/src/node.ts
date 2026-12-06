@@ -46,6 +46,8 @@ export interface StandaloneServiceSeal extends StandaloneSealDetails {
     sealedFor?: string;
     /** The service's certificate chain, to start without asking the service for it. */
     certificates?: string[];
+    /** Certificates the service sealed with before; files sealed with them still verify. */
+    previousCertificates?: string[];
   };
   p12?: undefined;
   passphrase?: undefined;
@@ -66,6 +68,7 @@ export async function standaloneSealer(seal: StandaloneSeal): Promise<SealerOpti
     ...(service.url ? { serviceUrl: service.url } : {}),
     ...(service.sealedFor ? { sealedFor: service.sealedFor } : {}),
     ...(service.certificates ? { certificates: service.certificates } : {}),
+    ...(service.previousCertificates ? { previousCertificates: service.previousCertificates } : {}),
   });
 }
 

@@ -13,6 +13,81 @@ the minor version and says so in its first line.
 
 ## Unreleased
 
+Breaking for servers that seal through the Codevibe seal service: they need this release. The
+service was not yet open to customers, so nobody else is affected.
+
+### Security: the Codevibe seal service
+
+- A seal is always in the name of the verified organisation of the account, and the verify
+  page names only that: "Sealed by Codevibe for Acme Ltd on 5 Dec 2026". A request that names
+  anybody else in `sealedFor` is refused, and so are invisible format characters in a name.
+- Only the owner of an account can create an API key with the seal scope, and such keys are
+  revoked when a workspace is transferred to another account. The new owner is told how many
+  were revoked. On upgrade, seal keys that somebody other than the account owner created are
+  revoked once, with an entry in the audit log each (`api_key.seal_revoked`); the owner
+  creates new ones under **Settings, API keys**.
+- `POST /v1/verify` and `GET /v1/verify/{sha256}` answer `origin`: `envelope`, `service` or
+  `unknown`. `valid` means the seal is intact and made with the server's certificate; only
+  `origin: envelope` means the file is one of the server's own documents.
+- A server that seals through the service checks the answer more closely: the signed
+  attributes must be exactly the DER of a seal, and their signing time within ten minutes of
+  the server's own clock.
+- The service no longer signs a digest the caller picks. A request carries `documentDigest`,
+  the SHA-256 of the document bytes; the service builds the signed attributes of the seal
+  itself, with its own signing time, signs them and returns them as `signedAttributes`. The
+  seal key cannot be made to sign anything else. `SealProvider` in `sign-pdf` has an optional
+  `signDocumentDigest` for this, and `p12Signer().signDigest` is replaced by
+  `sealDocumentDigest`.
+- The verify page says "Sealed by Codevibe for ... on ..." for a file sealed through the
+  service, with the date of the seal log, and nothing more. "Exactly the document sealed by
+  Codevibe Sign on this site" is said only of a file with an envelope on record.
+- `GET /v1/verify/{sha256}` no longer says who a hash was sealed for; that is told only to
+  someone who uploads the file. Unknown hashes on that route are limited to ten per address in
+  ten minutes (`limits.verifyUnknownPer10Minutes`).
+
+### Self-hosting
+
+- `ops/seal-reissue.mjs` issues a new certificate for the seal key an install already has,
+  for document signing only (`CA:FALSE`, `digitalSignature` and `nonRepudiation`,
+  `documentSigning`). It writes the new file next to the old one, prints the fingerprint and
+  changes nothing else. The old certificate stays trusted through
+  `SEAL_PREVIOUS_CERTIFICATES_PATH`, so files already sealed stay valid: the command writes
+  the full list of previous certificates, with every entry the install already has. See
+  "Reissue the seal certificate" in `deploy/README.md`.
+- `deploy/README.md` says why `TRUST_PROXY` must stay on for the rate limits per address, and
+  what changes when a CDN is put in front.
+- A server that pins the service's certificate can also pin the earlier ones:
+  `previousCertificates` in `codevibeSealer`, or `CODEVIBE_SEAL_PREVIOUS_CERTIFICATES_BASE64`.
+
+## 0.4.0 (6 December 2026)
+
+### For products that embed the server
+
+- Webhooks fit your product: `webhookFormat` limits the recipient details in each body (for
+  example no email addresses), shapes the body with your own function before it is signed, and
+  renames the signature and delivery headers, the user agent and the name in the test event.
+  `webhookEffects: 'background'` sends webhooks after the response even when other effects are
+  awaited, so a slow receiver never holds a signer's request; `'queue'` leaves them for
+  `tick()`. Events about one recipient, such as a signature or a decline, name them in
+  `data.recipient`. Delivery reports carry `envelopeId` and `recipientId`, and
+  `redeliverWebhook` can build the body again from them, so a delivery log need not keep
+  bodies. `verifyWebhook` takes all the request headers and the renamed header's name. Without
+  the new options, deliveries are sent as before.
+- The server can seal with a key it does not hold. `sealer` takes `{ signer, certificates }` in
+  place of `{ p12, passphrase }`, where `signer` is a `SealProvider` from `sign-pdf`: a key on
+  a hardware token, in a key service, or on another server that signs for this one. Only the
+  signed attributes of the signature, a few hundred bytes, go to the signer; the document
+  stays on the server. While the signer cannot be reached nothing is stored and the seal job
+  is tried again, at least once an hour, until it answers. A signature made with another key
+  is refused before it is written. A key file works as before.
+- A self-hosted server can seal through the Codevibe seal service, with no certificate of its
+  own: `codevibeSealer({ apiKey })` in `sign-server`, or `CODEVIBE_SEAL_API_KEY` for the
+  standalone server and the Docker image. Documents never leave the server and the seal key
+  never leaves Codevibe. The service runs on sign.codevibe.in for accounts whose business
+  verification is approved.
+
+## 0.3.0 (3 December 2026)
+
 ### For products that embed the server
 
 - The signing certificate and the audit trail can carry your own brand instead of the Codevibe
@@ -25,26 +100,11 @@ the minor version and says so in its first line.
   decline is recorded as a decline, not as an expired request a day later. It uses the new
   optional `fetchStatus` on `EsignProvider`, which the Leegality provider implements. Polling
   is off by default. Migration `0007_esign_poll` adds one column for it.
-- Webhooks fit your product: `webhookFormat` limits the recipient details in each body (for
-  example no email addresses), shapes the body with your own function before it is signed, and
-  renames the signature and delivery headers, the user agent and the name in the test event.
-  `webhookEffects: 'background'` sends webhooks after the response even when other effects are
-  awaited, so a slow receiver never holds a signer's request; `'queue'` leaves them for
-  `tick()`. Events about one recipient, such as a signature or a decline, name them in
-  `data.recipient`. Delivery reports carry `envelopeId` and `recipientId`, and
-  `redeliverWebhook` can build the body again from them, so a delivery log need not keep
-  bodies. `verifyWebhook` takes all the request headers and the renamed header's name. Without
-  the new options, deliveries are sent as before.
 - The server passes the workspace to your store where it knows it: `load` and `listEvents`
   take an optional `{ workspaceId }`, and `commit` carries `options.workspaceId` on every
   save. The built-in stores ignore it.
-- The server can seal with a key it does not hold. `sealer` takes `{ signer, certificates }` in
-  place of `{ p12, passphrase }`, where `signer` is a `SealProvider` from `sign-pdf`: a key on
-  a hardware token, in a key service, or on another server that signs for this one. Only the
-  signed attributes of the signature, a few hundred bytes, go to the signer; the document
-  stays on the server. While the signer cannot be reached nothing is stored and the seal job
-  is tried again, at least once an hour, until it answers. A signature made with another key
-  is refused before it is written. A key file works as before.
+
+## 0.2.1 (3 December 2026)
 
 ### Packages
 

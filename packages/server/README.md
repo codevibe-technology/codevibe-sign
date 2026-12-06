@@ -182,9 +182,15 @@ start-up like a key file's, and sealed files are verified against its first cert
 
 The server builds the signature itself. `sign(data)` gets the signed attributes of one
 signature, a few hundred bytes that hold the SHA-256 of the file and of the certificate, so the
-document never leaves the server and the key never comes to it. A signer that only takes a
-digest can hash `data` with SHA-256 and sign that; on the side that holds a key file,
-`p12Signer().signDigest(sha256)` from `sign-pdf` makes the signature.
+document never leaves the server and the key never comes to it.
+
+A signer that seals for servers it does not trust should not sign bytes they built. Give it
+`signDocumentDigest(sha256)` instead: it gets only the SHA-256 of the document bytes, builds
+the signed attributes itself and returns `{ signedAttributes, signature }`. The server then
+checks that the attributes are a seal's attributes for this document and this certificate and
+nothing more, and embeds them unchanged. On the side that holds a key file,
+`p12Signer().sealDocumentDigest(sha256, { signingTime })` from `sign-pdf` builds and signs
+them. The Codevibe seal service works this way.
 
 When `sign` throws, the seal job fails and is retried, and no file is stored: the envelope stays
 completed without a sealed file until the signer answers. A failure that is not a `SignError`
@@ -277,9 +283,13 @@ them in a table of your own, for example with your own quotas; a store without o
 ## Public verification
 
 `POST /v1/verify` (a PDF as multipart `file`, or as an `application/pdf` body) and
-`GET /v1/verify/:sha256` say whether a file is exactly what this server sealed:
-`{ valid, reason, sha256, checks, signer, signedAt, certificateSha256, envelope }`. For a
-valid file `envelope` carries what the certificate page inside it prints: title, signers with
+`GET /v1/verify/:sha256` check the seal of a file:
+`{ valid, origin, reason, sha256, checks, signer, signedAt, certificateSha256, envelope }`.
+`valid` says the seal is intact and was made with this server's certificate. `origin` says
+where the file comes from: `envelope` when this server holds the envelope it was sealed for,
+`service` when the seal was made through this server's seal service for another server, and
+`unknown` when nothing more is known. Only `origin: 'envelope'` means the file is one of this
+server's own documents. For such a file `envelope` carries what the certificate page inside it prints: title, signers with
 masked contacts, the audit events and the chain head. No IP addresses, no full addresses.
 
 These two routes need no API key, on purpose: whoever is handed a sealed document must be

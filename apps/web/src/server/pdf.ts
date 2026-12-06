@@ -11,6 +11,7 @@ import {
 import { MAX_PDF_BYTES } from '@/lib/send-flow';
 import { env } from './env';
 import { AppError } from './errors';
+import { readPreviousCertificates } from './seal/key';
 
 const MB = 1024 * 1024;
 
@@ -110,6 +111,12 @@ const SEALER: Record<VerifyScope, string> = {
   install: 'Codevibe Sign on this site',
 };
 
+/** Where a sealed file's envelope would be found, in the words of each scope. */
+const RECORDS: Record<VerifyScope, string> = {
+  workspace: 'this workspace has',
+  install: 'this site has',
+};
+
 const reasons = (by: string): Record<string, string> => ({
   not_sealed:
     'This PDF carries no seal. It is not a document completed in Codevibe Sign, or it was printed or saved again without the seal.',
@@ -124,14 +131,24 @@ const reasons = (by: string): Record<string, string> => ({
     'A signature made before the seal, such as the Aadhaar eSign, is broken: that part of the file was changed.',
 });
 
-/** One plain sentence on what a seal check found, for the person who dropped the file. */
+/**
+ * One plain sentence on what a seal check found, for the person who dropped the file.
+ *
+ * "Authentic, exactly the document sealed by ..." is said only of a file whose envelope is
+ * on record here. The seal key also seals for other servers through the seal service, so an
+ * intact seal alone does not say the file came from here: pass `recorded: false` for a valid
+ * file with no envelope record.
+ */
 export function verifySummary(
   valid: boolean,
   reason: string | null,
   scope: VerifyScope,
-  signatures: { seal?: 'operator' | 'provider_only'; earlier?: number } = {},
+  signatures: { seal?: 'operator' | 'provider_only'; earlier?: number; recorded?: boolean } = {},
 ): string {
   const by = SEALER[scope];
+  if (valid && signatures.recorded === false) {
+    return `The seal is intact and the file is unchanged since it was sealed, but ${RECORDS[scope]} no envelope with this exact file, so it cannot say who the file was sealed for or who signed it.`;
+  }
   if (valid && signatures.seal === 'provider_only') {
     return `Authentic. This is exactly the file the eSign provider signed for a document completed by ${by}. The provider locked it against further signatures, so it carries no seal from here and is recognised by its fingerprint in the audit trail.`;
   }
@@ -167,9 +184,11 @@ export async function verifyUpload(
     );
   }
   const fingerprint = installSealCertificate().sha256;
+  // Files sealed with a certificate the seal was moved on from still verify.
+  const previous = readPreviousCertificates(env().SEAL_PREVIOUS_CERTIFICATES_PATH);
   try {
     const result = await verify(bytes, {
-      trust: { fingerprints: [fingerprint] },
+      trust: { fingerprints: [fingerprint, ...previous.map((entry) => entry.sha256)] },
       allowEarlierSignatures: true,
     });
     const earlier = (result.earlierSignatures ?? []).map((signature) => ({

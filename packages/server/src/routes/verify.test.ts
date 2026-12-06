@@ -74,6 +74,8 @@ describe('POST /v1/verify', () => {
     expect(res.status).toBe(200);
     expect(res.json).toMatchObject({
       valid: true,
+      // This server holds the envelope: the file is one of its own documents.
+      origin: 'envelope',
       reason: null,
       sha256: sha256Hex(sealed),
       checks: {
@@ -139,6 +141,8 @@ describe('POST /v1/verify', () => {
     const tampered = await h.call('POST', '/v1/verify', { body: upload(changed) });
     expect(tampered.json).toMatchObject({
       valid: false,
+      // A file that does not check out has no origin to speak of.
+      origin: 'unknown',
       reason: 'not_whole_document',
       checks: {
         sealed: true,
@@ -331,6 +335,7 @@ describe('GET /v1/verify/:sha256', () => {
       const res = await h.call('GET', `/v1/verify/${hash}`);
       expect(res.json).toEqual({
         valid: false,
+        origin: 'unknown',
         reason: 'unknown_document',
         sha256: hash,
         checks: {
@@ -407,31 +412,114 @@ describe('a server that runs a seal service (sealLog)', () => {
       },
     });
     const res = await h.call('POST', '/v1/verify', { body: upload(elsewhere), auth: false });
-    expect(res.json).toMatchObject({ valid: true, envelope: null, serviceSeal: entry });
+    expect(res.json).toMatchObject({
+      valid: true,
+      origin: 'service',
+      envelope: null,
+      serviceSeal: entry,
+    });
     expect(asked).toEqual([DIGEST]);
   });
 
-  it('answers for the digest of a seal, though it holds no such file', async () => {
+  it('never says who a bare digest was sealed for: the log is asked only about a file in hand', async () => {
+    // The attack: no file, only a digest (of a seal, of signed attributes, of anything),
+    // sent to the public GET route to learn who had it sealed and when.
+    const asked: string[] = [];
     const h = harness({
       pdf: serviceEngine(),
-      sealLog: async (digest) => (digest === DIGEST ? entry : null),
+      sealLog: async (digest) => {
+        asked.push(digest);
+        return entry;
+      },
     });
-    const known = await h.call('GET', `/v1/verify/${DIGEST}`, { auth: false });
-    expect(known.json).toMatchObject({
-      valid: false,
-      reason: 'unknown_document',
-      sha256: DIGEST,
-      serviceSeal: entry,
+    for (const digest of [DIGEST, 'e'.repeat(64)]) {
+      const res = await h.call('GET', `/v1/verify/${digest}`, { auth: false });
+      expect(res.status).toBe(200);
+      expect(res.json).toMatchObject({ valid: false, reason: 'unknown_document', sha256: digest });
+      expect(res.json).not.toHaveProperty('serviceSeal');
+      expect(JSON.stringify(res.json)).not.toContain(entry.sealedFor);
+      expect(JSON.stringify(res.json)).not.toContain(entry.sealId);
+    }
+    expect(asked).toEqual([]);
+  });
+
+  it('answers with the verified name and nothing else a log may keep about a seal', async () => {
+    // A log keeps more than it shows, such as the customer a platform named for the seal.
+    // None of it leaves the server, even if a log hands it over.
+    const kept = { ...entry, sealedFor: 'Hrvibe', namedCustomer: 'Utkarsh Traders' };
+    const h = harness({ pdf: serviceEngine(), sealLog: async () => kept });
+    const res = await h.call('POST', '/v1/verify', { body: upload(elsewhere), auth: false });
+    expect(res.json.serviceSeal).toEqual({
+      sealId: entry.sealId,
+      sealedFor: 'Hrvibe',
+      sealedAt: entry.sealedAt,
     });
-    const unknown = await h.call('GET', `/v1/verify/${'e'.repeat(64)}`, { auth: false });
-    expect(unknown.json).toMatchObject({ valid: false, reason: 'unknown_document' });
-    expect(unknown.json).not.toHaveProperty('serviceSeal');
+    expect(JSON.stringify(res.json)).not.toContain('Utkarsh');
+  });
+
+  it('says a file sealed with the key is valid but of unknown origin without an envelope or a log line', async () => {
+    // Any file sealed with this server's key checks out, wherever it was sealed. "valid"
+    // alone must not read as "one of this server's documents": origin says which it is.
+    const h = harness({ pdf: serviceEngine(), sealLog: async () => null });
+    const res = await h.call('POST', '/v1/verify', { body: upload(elsewhere), auth: false });
+    expect(res.json).toMatchObject({ valid: true, origin: 'unknown', envelope: null });
+    expect(res.json).not.toHaveProperty('serviceSeal');
+  });
+
+  it('lets one address try only a few unknown hashes', async () => {
+    const hashes = (h: ReturnType<typeof harness>, headers?: Record<string, string>) =>
+      Promise.all(
+        [0, 1, 2, 3, 4].map(async (i) => {
+          const res = await h.call('GET', `/v1/verify/${i.toString(16).repeat(64)}`, {
+            auth: false,
+            ...(headers ? { headers } : {}),
+          });
+          return res.status;
+        }),
+      );
+    const proxied = harness({
+      pdf: serviceEngine(),
+      trustProxy: true,
+      limits: { verifyUnknownPer10Minutes: 3 },
+    });
+    const from = (ip: string) => ({ 'x-forwarded-for': `203.0.113.250, ${ip}` });
+    expect(await hashes(proxied, from('198.51.100.1'))).toEqual([200, 200, 200, 429, 429]);
+    // Another address has its own count, and a file in hand is not counted here at all.
+    expect((await hashes(proxied, from('198.51.100.2')))[0]).toBe(200);
+    const upload1 = await proxied.call('POST', '/v1/verify', {
+      body: upload(elsewhere),
+      auth: false,
+      headers: from('198.51.100.1'),
+    });
+    expect(upload1.status).toBe(200);
+
+    const shared = harness({
+      pdf: serviceEngine(),
+      limits: { verifyUnknownSharedPer10Minutes: 2 },
+    });
+    expect(await hashes(shared)).toEqual([200, 200, 429, 429, 429]);
+    // Out of the box one address gets ten unknown hashes in ten minutes.
+    const defaults = harness({ pdf: serviceEngine(), trustProxy: true });
+    const statuses: number[] = [];
+    for (let i = 0; i < 12; i += 1) {
+      const res = await defaults.call(
+        'GET',
+        `/v1/verify/${'ab'.repeat(31)}${String(i).padStart(2, '0')}`,
+        {
+          auth: false,
+          headers: from('198.51.100.9'),
+        },
+      );
+      statuses.push(res.status);
+    }
+    expect(statuses.filter((status) => status === 200)).toHaveLength(10);
+    expect(statuses.slice(10)).toEqual([429, 429]);
   });
 
   it('leaves the answer as it was without a log, or when the log fails', async () => {
     const plain = harness({ pdf: serviceEngine() });
     const res = await plain.call('POST', '/v1/verify', { body: upload(elsewhere), auth: false });
-    expect(res.json).toMatchObject({ valid: true });
+    expect(res.json).toMatchObject({ valid: true, origin: 'unknown' });
     expect(res.json).not.toHaveProperty('serviceSeal');
 
     const failing = harness({
@@ -444,7 +532,7 @@ describe('a server that runs a seal service (sealLog)', () => {
       body: upload(elsewhere),
       auth: false,
     });
-    expect(still.json).toMatchObject({ valid: true });
+    expect(still.json).toMatchObject({ valid: true, origin: 'unknown' });
     expect(still.json).not.toHaveProperty('serviceSeal');
     expect(failing.logs).toContainEqual(
       expect.objectContaining({ level: 'warn', message: 'seal log lookup failed' }),

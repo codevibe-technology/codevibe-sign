@@ -3,7 +3,7 @@ import { PDFDocument } from 'pdf-lib';
 import { describe, expect, it } from 'vitest';
 import { seal } from '@codevibe_technology/sign-pdf';
 import { AppError } from './errors';
-import { inspectUpload } from './pdf';
+import { inspectUpload, verifySummary } from './pdf';
 
 async function onePagePdf(): Promise<Uint8Array> {
   const doc = await PDFDocument.create();
@@ -45,4 +45,24 @@ describe('inspectUpload', () => {
     });
     // RSA key generation in pure JavaScript is slow on a busy machine.
   }, 30_000);
+});
+
+describe('verifySummary', () => {
+  it('calls a file authentic only when its envelope is on record', () => {
+    expect(verifySummary(true, null, 'install')).toBe(
+      'Authentic. This is exactly the document sealed by Codevibe Sign on this site, unchanged since.',
+    );
+    for (const scope of ['install', 'workspace'] as const) {
+      const bare = verifySummary(true, null, scope, { recorded: false, earlier: 1 });
+      expect(bare).not.toMatch(/Authentic|exactly the document/);
+      expect(bare).toMatch(/seal is intact/);
+      expect(bare).toMatch(
+        scope === 'install' ? /this site has no envelope/ : /this workspace has no envelope/,
+      );
+    }
+    // A file that does not check out keeps its reason.
+    expect(verifySummary(false, 'signature_invalid', 'install', { recorded: false })).toMatch(
+      /seal is broken/,
+    );
+  });
 });

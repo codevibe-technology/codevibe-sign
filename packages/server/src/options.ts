@@ -135,6 +135,13 @@ export interface Limits {
    * together. Default 300.
    */
   verifySharedPer10Minutes?: number;
+  /**
+   * `GET /v1/verify/:sha256` answers of `unknown_document` per 10 minutes for one IP address;
+   * further unknown hashes are refused until the window ends. Default 10.
+   */
+  verifyUnknownPer10Minutes?: number;
+  /** The same for every caller whose address is not known, together. Default 60. */
+  verifyUnknownSharedPer10Minutes?: number;
   /** Uploaded files being verified at the same moment; more are asked to retry. Default 4. */
   maxConcurrentVerifications?: number;
 }
@@ -396,9 +403,10 @@ export interface SignServerOptions {
   pdf?: PdfEngine;
   /**
    * For a server that seals for other servers and keeps a log of those seals: the log entry
-   * for a digest (the SHA-256 a seal's signature was made over, lowercase hex), or null. The
-   * verify routes ask it and answer `serviceSeal` when there is one. Most servers leave it
-   * unset.
+   * for a digest (the SHA-256 of the signed attributes a seal's signature was made over,
+   * lowercase hex), or null. It is asked only for a file the server was given or stores,
+   * after that file's seal checked out, and the answer then carries `serviceSeal`. Most
+   * servers leave it unset.
    */
   sealLog?: (digest: string) => Promise<ServiceSeal | null>;
 }

@@ -11,9 +11,11 @@ interface LogRow {
   id: string;
   account_id: string;
   request_id: string;
-  digest: string;
+  document_digest: string | null;
   sealed_for: string;
+  named_customer: string | null;
   certificate_sha256: string;
+  signed_attributes: string | null;
   signature: string;
   logged_at: Date;
 }
@@ -22,9 +24,11 @@ const toEntry = (row: LogRow): SealLogEntry => ({
   sealId: row.id,
   accountId: row.account_id,
   requestId: row.request_id,
-  digest: row.digest,
+  digest: row.document_digest,
   sealedFor: row.sealed_for,
+  namedCustomer: row.named_customer,
   certificateSha256: row.certificate_sha256,
+  signedAttributes: row.signed_attributes,
   signature: row.signature,
   loggedAt: row.logged_at,
 });
@@ -40,8 +44,8 @@ export function postgresSealStore(sql: postgres.Sql): SealStore {
     requestId: string,
   ) => {
     const [row] = await on<LogRow[]>`
-      select id, account_id, request_id::text as request_id, digest, sealed_for,
-        certificate_sha256, signature, logged_at
+      select id, account_id, request_id::text as request_id, document_digest, sealed_for,
+        named_customer, certificate_sha256, signed_attributes, signature, logged_at
       from app_seal_log where account_id = ${accountId} and request_id = ${requestId}`;
     return row ? toEntry(row) : null;
   };
@@ -106,19 +110,25 @@ export function postgresSealStore(sql: postgres.Sql): SealStore {
         return await sql.begin(async (tx) => {
           const [row] = await tx<LogRow[]>`
             insert into app_seal_log (
-              id, account_id, api_key_id, request_id, digest, sealed_for, certificate_sha256,
-              signature, billed, logged_at
+              id, account_id, api_key_id, request_id, document_digest, digest,
+              signed_attributes, sealed_for, named_customer, certificate_sha256, signature,
+              billed, logged_at
             ) values (
               ${seal.sealId}, ${seal.accountId}, ${seal.apiKeyId}, ${seal.requestId},
-              ${seal.digest}, ${seal.sealedFor}, ${seal.certificateSha256}, ${seal.signature},
+              ${seal.digest}, ${seal.signedDigest}, ${seal.signedAttributes}, ${seal.sealedFor},
+              ${seal.namedCustomer}, ${seal.certificateSha256}, ${seal.signature},
               ${seal.charge}, ${now}
             )
-            on conflict (account_id, request_id) do nothing
-            returning id, account_id, request_id::text as request_id, digest, sealed_for,
-              certificate_sha256, signature, logged_at`;
+            on conflict do nothing
+            returning id, account_id, request_id::text as request_id, document_digest,
+              sealed_for, named_customer, certificate_sha256, signed_attributes, signature,
+              logged_at`;
           if (!row) {
             const entry = await findRequest(tx, seal.accountId, seal.requestId);
-            if (!entry) throw new Error('seal log row vanished');
+            // Not this request: the very same attributes are in the log already, from a seal
+            // over the same digest in the same second. Nothing is written; a later try gets
+            // attributes of its own.
+            if (!entry) return { outcome: 'busy' as const };
             return { outcome: 'exists' as const, entry };
           }
           if (
@@ -135,12 +145,16 @@ export function postgresSealStore(sql: postgres.Sql): SealStore {
       }
     },
 
-    async findByDigest(digest) {
+    async findBySignedDigest(signedDigest) {
       const [row] = await sql<{ id: string; sealed_for: string; logged_at: Date }[]>`
         select id, sealed_for, logged_at from app_seal_log
-        where digest = ${digest} order by logged_at, id limit 1`;
+        where digest = ${signedDigest} and signed_attributes is not null`;
       return row
-        ? { sealId: row.id, sealedFor: row.sealed_for, sealedAt: row.logged_at.toISOString() }
+        ? {
+            sealId: row.id,
+            sealedFor: row.sealed_for,
+            sealedAt: row.logged_at.toISOString(),
+          }
         : null;
     },
   };

@@ -43,7 +43,15 @@ client address.
 <div class="api-field">
 <p class="api-field__head"><code class="api-field__name">valid</code> <span class="api-field__type">boolean</span></p>
 
-The file is exactly what this server sealed, unchanged since.
+The seal is intact, covers the whole file and was made with this server's seal certificate or one it trusts. It does not by itself mean the file is one of this server's documents; see `origin`.
+
+</div>
+<div class="api-field">
+<p class="api-field__head"><code class="api-field__name">origin</code> <span class="api-field__type">string</span></p>
+
+Where a valid file comes from. `envelope`: this server holds the envelope the file was sealed for, and `envelope` is set. `service`: the seal was made through this server's seal service for another server, and `serviceSeal` is set. `unknown`: the seal is intact and nothing more is known; do not present the file as a document of this server. Always `unknown` when `valid` is false.
+
+<p class="api-field__meta">One of <code>envelope</code> <code>service</code> <code>unknown</code></p>
 
 </div>
 <div class="api-field">
@@ -386,7 +394,7 @@ The last hash of the chain, as printed on the certificate page.
 <div class="api-field">
 <p class="api-field__head"><code class="api-field__name">serviceSeal</code> <span class="api-field__type">object</span></p>
 
-Only on a server that runs a seal service, and only when the file's seal, or the SHA-256 asked about, is in its seal log: the seal was made for another server, which keeps the document and its audit trail. Absent otherwise.
+Only on a server that runs a seal service, only for a file the server was given or stores, and only when that file's seal is in its seal log: the seal was made for another server, which keeps the document and its audit trail. Never returned for a SHA-256 alone. Absent otherwise.
 
 <details class="api-field__children">
 <summary>Attributes of <code>serviceSeal</code></summary>
@@ -400,7 +408,7 @@ Only on a server that runs a seal service, and only when the file's seal, or the
 <div class="api-field">
 <p class="api-field__head"><code class="api-field__name">sealedFor</code> <span class="api-field__type">string</span></p>
 
-The organisation the file was sealed for.
+The organisation the file was sealed for: the verified account that asked for the seal.
 
 </div>
 <div class="api-field">
@@ -426,6 +434,7 @@ The organisation the file was sealed for.
 ```json [PublicVerification]
 {
   "valid": true,
+  "origin": "envelope",
   "reason": null,
   "sha256": "1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d",
   "checks": {
@@ -515,7 +524,12 @@ The organisation the file was sealed for.
 
 <p class="api-route"><span class="api-method" data-method="post">POST</span><code>/v1/verify</code></p>
 
-Upload a PDF to learn whether it is exactly a document this server sealed. The file is
+Upload a PDF to learn whether its seal is intact and was made with this server's seal
+certificate, and where the file comes from. `valid` says the seal checks out. `origin`
+says what the server knows beyond that: `envelope` when it holds the envelope the file
+was sealed for, `service` when the seal was made through its seal service for another
+server, `unknown` otherwise. Only `origin: envelope` means the file is one of this
+server's own documents. The file is
 read in memory, checked against the server's seal certificate and dropped: nothing
 about it is stored. Send it as a multipart upload in a form field named `file`, or as
 the raw body with `Content-Type: application/pdf`.
@@ -639,6 +653,7 @@ func main() {
 ```json [200 OK]
 {
   "valid": true,
+  "origin": "envelope",
   "reason": null,
   "sha256": "1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d",
   "checks": {
@@ -733,7 +748,10 @@ server looks for a document it sealed with exactly that hash and checks its own 
 copy. A hash it never sealed answers `valid: false` with `unknown_document`, which is
 also what a changed file gets, since any change gives another hash.
 
-No API key is needed. It shares the per-address limit of the upload.
+No API key is needed. It shares the per-address limit of the upload, and hashes the
+server does not know are limited further: ten per address in ten minutes by default,
+then `429`. On a server that runs a seal service, this route never says who a hash was
+sealed for; upload the file to `POST /v1/verify` for that.
 
 <p class="api-auth"><span class="api-auth__label">Auth</span> None. This route is public.</p>
 
@@ -838,6 +856,7 @@ func main() {
 ```json [200 OK]
 {
   "valid": true,
+  "origin": "envelope",
   "reason": null,
   "sha256": "1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d",
   "checks": {

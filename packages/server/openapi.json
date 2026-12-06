@@ -1110,7 +1110,7 @@
         "operationId": "verifyPdf",
         "tags": ["Verification"],
         "summary": "Verify a PDF",
-        "description": "Upload a PDF to learn whether it is exactly a document this server sealed. The file is\nread in memory, checked against the server's seal certificate and dropped: nothing\nabout it is stored. Send it as a multipart upload in a form field named `file`, or as\nthe raw body with `Content-Type: application/pdf`.\n\n`checks` lists each check in order; the first that fails is the `reason`, and the\nones after it are `null` because they were not reached. For a valid file the answer\nalso names its envelope with the signers and the audit trail: the same facts the\ncertificate page inside the file prints, with contacts masked.\n\nNo API key is needed. Each client address may make 30 checks in 10 minutes by default,\nand a file may be up to 20 MB.\n",
+        "description": "Upload a PDF to learn whether its seal is intact and was made with this server's seal\ncertificate, and where the file comes from. `valid` says the seal checks out. `origin`\nsays what the server knows beyond that: `envelope` when it holds the envelope the file\nwas sealed for, `service` when the seal was made through its seal service for another\nserver, `unknown` otherwise. Only `origin: envelope` means the file is one of this\nserver's own documents. The file is\nread in memory, checked against the server's seal certificate and dropped: nothing\nabout it is stored. Send it as a multipart upload in a form field named `file`, or as\nthe raw body with `Content-Type: application/pdf`.\n\n`checks` lists each check in order; the first that fails is the `reason`, and the\nones after it are `null` because they were not reached. For a valid file the answer\nalso names its envelope with the signers and the audit trail: the same facts the\ncertificate page inside the file prints, with contacts masked.\n\nNo API key is needed. Each client address may make 30 checks in 10 minutes by default,\nand a file may be up to 20 MB.\n",
         "security": [],
         "requestBody": {
           "required": true,
@@ -1175,7 +1175,7 @@
         "operationId": "verifySha256",
         "tags": ["Verification"],
         "summary": "Verify by SHA-256",
-        "description": "The same answer without uploading the file: send the SHA-256 of the PDF you hold. The\nserver looks for a document it sealed with exactly that hash and checks its own stored\ncopy. A hash it never sealed answers `valid: false` with `unknown_document`, which is\nalso what a changed file gets, since any change gives another hash.\n\nNo API key is needed. It shares the per-address limit of the upload.\n",
+        "description": "The same answer without uploading the file: send the SHA-256 of the PDF you hold. The\nserver looks for a document it sealed with exactly that hash and checks its own stored\ncopy. A hash it never sealed answers `valid: false` with `unknown_document`, which is\nalso what a changed file gets, since any change gives another hash.\n\nNo API key is needed. It shares the per-address limit of the upload, and hashes the\nserver does not know are limited further: ten per address in ten minutes by default,\nthen `429`. On a server that runs a seal service, this route never says who a hash was\nsealed for; upload the file to `POST /v1/verify` for that.\n",
         "security": [],
         "responses": {
           "200": {
@@ -1189,6 +1189,7 @@
                     "summary": "A hash this server never sealed",
                     "value": {
                       "valid": false,
+                      "origin": "unknown",
                       "reason": "unknown_document",
                       "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                       "checks": {
@@ -2343,6 +2344,7 @@
         "summary": "A sealed document, unchanged",
         "value": {
           "valid": true,
+          "origin": "envelope",
           "reason": null,
           "sha256": "1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d",
           "checks": {
@@ -2418,6 +2420,7 @@
         "summary": "A file that was changed after sealing",
         "value": {
           "valid": false,
+          "origin": "unknown",
           "reason": "not_whole_document",
           "sha256": "2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e",
           "checks": {
@@ -3939,6 +3942,7 @@
         "additionalProperties": false,
         "required": [
           "valid",
+          "origin",
           "reason",
           "sha256",
           "checks",
@@ -3952,7 +3956,12 @@
         "properties": {
           "valid": {
             "type": "boolean",
-            "description": "The file is exactly what this server sealed, unchanged since."
+            "description": "The seal is intact, covers the whole file and was made with this server's seal certificate or one it trusts. It does not by itself mean the file is one of this server's documents; see `origin`."
+          },
+          "origin": {
+            "type": "string",
+            "enum": ["envelope", "service", "unknown"],
+            "description": "Where a valid file comes from. `envelope`: this server holds the envelope the file was sealed for, and `envelope` is set. `service`: the seal was made through this server's seal service for another server, and `serviceSeal` is set. `unknown`: the seal is intact and nothing more is known; do not present the file as a document of this server. Always `unknown` when `valid` is false."
           },
           "reason": {
             "type": ["string", "null"],
@@ -4012,12 +4021,12 @@
             "type": "object",
             "additionalProperties": false,
             "required": ["sealId", "sealedFor", "sealedAt"],
-            "description": "Only on a server that runs a seal service, and only when the file's seal, or the SHA-256 asked about, is in its seal log: the seal was made for another server, which keeps the document and its audit trail. Absent otherwise.",
+            "description": "Only on a server that runs a seal service, only for a file the server was given or stores, and only when that file's seal is in its seal log: the seal was made for another server, which keeps the document and its audit trail. Never returned for a SHA-256 alone. Absent otherwise.",
             "properties": {
               "sealId": { "type": "string" },
               "sealedFor": {
                 "type": "string",
-                "description": "The organisation the file was sealed for."
+                "description": "The organisation the file was sealed for: the verified account that asked for the seal."
               },
               "sealedAt": { "type": "string", "format": "date-time" }
             }

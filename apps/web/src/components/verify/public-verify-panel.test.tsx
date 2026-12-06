@@ -84,7 +84,15 @@ describe('PublicVerifyPanel', () => {
   });
 
   it('warns when the seal is valid but this site has no record of the envelope', async () => {
-    await drop({ ok: true, data: { ...valid, evidence: null } });
+    await drop({
+      ok: true,
+      data: {
+        ...valid,
+        summary:
+          'The seal is intact and the file is unchanged since it was sealed, but this site has no envelope with this exact file, so it cannot say who the file was sealed for or who signed it.',
+        evidence: null,
+      },
+    });
     expect(await screen.findByText('Seal is valid, no record here')).toBeInTheDocument();
     expect(screen.queryByText('Chain intact')).toBeNull();
   });
@@ -104,9 +112,12 @@ describe('PublicVerifyPanel', () => {
     });
     expect(await screen.findByText('Seal is valid')).toBeInTheDocument();
     expect(screen.queryByText('Seal is valid, no record here')).toBeNull();
-    expect(screen.getByTestId('verify-summary')).toHaveTextContent(
+    // The one line and nothing more, whatever summary came with it.
+    expect(screen.getByTestId('verify-summary').textContent).toBe(
       'Sealed by Codevibe for Acme Traders on 5 Dec 2026.',
     );
+    expect(screen.queryByText(/Authentic/)).toBeNull();
+    expect(screen.queryByText(/on this site/)).toBeNull();
     expect(screen.getByText('Sealed for')).toBeInTheDocument();
   });
 

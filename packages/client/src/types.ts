@@ -284,8 +284,18 @@ export type VerificationFailure =
 
 /** What the public verify routes answer for a PDF or its SHA-256. */
 export interface PublicVerification {
-  /** The file is exactly what the server sealed, unchanged since. */
+  /**
+   * The seal is intact, covers the whole file and was made with the server's seal certificate
+   * or one it trusts. It does not by itself mean the file is one of the server's documents;
+   * see `origin`.
+   */
   valid: boolean;
+  /**
+   * Where a valid file comes from. `envelope`: the server holds its envelope. `service`: the
+   * seal was made through the server's seal service for another server (`serviceSeal`).
+   * `unknown`: nothing more is known. Always `unknown` when `valid` is false.
+   */
+  origin: 'envelope' | 'service' | 'unknown';
   /** The first check that failed; null when valid. */
   reason: VerificationFailure | null;
   sha256: string;
@@ -323,7 +333,11 @@ export interface PublicVerification {
    * Only from a server that runs a seal service: the file was sealed for another server,
    * which keeps the document. Absent otherwise.
    */
-  serviceSeal?: { sealId: string; sealedFor: string; sealedAt: IsoDateTime };
+  serviceSeal?: {
+    sealId: string;
+    sealedFor: string;
+    sealedAt: IsoDateTime;
+  };
 }
 
 export interface RecipientCorrection {

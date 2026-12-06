@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, createPublicKey, verify as cryptoVerify } from 'node:crypto';
 import forge from 'node-forge';
 import { PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber, PDFRef } from 'pdf-lib';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -266,34 +266,366 @@ describe('seal providers', () => {
     }
   });
 
-  it('signs a digest computed elsewhere to the same value as the data', async () => {
+  it('seals a document digest sent from elsewhere with attributes it builds itself', async () => {
     const holder = p12Signer({ p12: identity.p12, passphrase: identity.passphrase });
-    const data = new Uint8Array(Buffer.from('signed attributes of one signature'));
-    const digest = new Uint8Array(createHash('sha256').update(data).digest());
-    expect(Buffer.from(await holder.signDigest(digest)).toString('hex')).toBe(
-      Buffer.from(await holder.sign(data)).toString('hex'),
-    );
+    // The key holder's clock: a signer may only be a few minutes off the machine that seals.
+    const signingTime = new Date(Math.floor(Date.now() / 1000) * 1000 - 90_000);
 
-    // A server without the key seals through one that has it, sending digests only.
+    // A server without the key seals through one that has it, sending the document digest.
     const sent: Uint8Array[] = [];
+    const attributes: Uint8Array[] = [];
     const remote: SealProvider = {
       kind: 'remote',
       certificateChain: () => holder.certificateChain(),
-      sign: async (bytes) => {
-        const sha256 = new Uint8Array(createHash('sha256').update(bytes).digest());
+      sign: async () => {
+        throw new Error('sign() must not be used when the signer builds the attributes');
+      },
+      signDocumentDigest: async (sha256) => {
         sent.push(sha256);
-        return holder.signDigest(sha256);
+        const sealed = await holder.sealDocumentDigest(sha256, { signingTime });
+        attributes.push(sealed.signedAttributes);
+        return sealed;
       },
     };
-    const sealed = await seal(pdf, { signer: remote });
-    expect(sent).toHaveLength(1);
+    const files = [
+      await seal(pdf, { signer: remote }),
+      await countersign(await signedOnce(), { signer: remote }),
+    ];
+    for (const [index, sealed] of files.entries()) {
+      const result = await verify(sealed, {
+        trust: { certificates: [identity.certificatePem] },
+        allowEarlierSignatures: true,
+      });
+      expect(result.valid).toBe(true);
+      // The time of the seal is the key holder's clock, inside what was signed.
+      expect(result.signedAt).toBe(signingTime.toISOString());
+      // The verifier names the seal by the digest of the attributes the key holder signed:
+      // what a signing service that logs its seals looks the file up by.
+      expect(result.signedDigest).toBe(
+        createHash('sha256').update(attributes[index]!).digest('hex'),
+      );
+    }
+    expect(sent).toHaveLength(2);
     expect(sent[0]).toHaveLength(32);
-    const result = await verify(sealed, { trust: { certificates: [identity.certificatePem] } });
-    expect(result.valid).toBe(true);
-    // The verifier names the seal by the digest the signer was sent: what a signing service
-    // that logs its seals can look the file up by.
-    expect(result.signedDigest).toBe(Buffer.from(sent[0]!).toString('hex'));
-    expect((await verifySeal(sealed)).signedDigest).toBe(result.signedDigest);
+  });
+
+  it('gives a key holder no way to sign a digest of the caller’s choosing', async () => {
+    const holder = p12Signer({ p12: identity.p12, passphrase: identity.passphrase });
+    // The raw digest oracle is gone.
+    expect((holder as unknown as Record<string, unknown>).signDigest).toBeUndefined();
+
+    // What an attacker would like signed: the hash of bytes of their own, for example
+    // signed attributes with a signing time of their choosing, or a certificate.
+    const chosen = Buffer.from('attributes, a certificate or anything else an attacker built');
+    const digest = new Uint8Array(createHash('sha256').update(chosen).digest());
+    const { signedAttributes, signature } = await holder.sealDocumentDigest(digest, {
+      signingTime: new Date('2026-12-06T08:30:00.000Z'),
+    });
+    const key = createPublicKey(identity.certificatePem);
+    // The signature is over the attributes the holder built, never over the chosen bytes.
+    expect(cryptoVerify('sha256', chosen, key, signature)).toBe(false);
+    expect(cryptoVerify('sha256', signedAttributes, key, signature)).toBe(true);
+
+    // And those attributes are a SET of exactly four, in which the caller's 32 bytes are
+    // only the message digest.
+    const set = forge.asn1.fromDer(Buffer.from(signedAttributes).toString('binary'));
+    expect(set.type).toBe(forge.asn1.Type.SET);
+    const found = (set.value as forge.asn1.Asn1[]).map((attribute) => {
+      const [type, values] = attribute.value as forge.asn1.Asn1[];
+      return {
+        oid: forge.asn1.derToOid(type!.value as string),
+        value: (values!.value as forge.asn1.Asn1[])[0]!,
+      };
+    });
+    expect(found.map((entry) => entry.oid).sort()).toEqual(
+      [
+        '1.2.840.113549.1.9.3',
+        '1.2.840.113549.1.9.4',
+        '1.2.840.113549.1.9.5',
+        '1.2.840.113549.1.9.16.2.47',
+      ].sort(),
+    );
+    const byOid = (oid: string) => found.find((entry) => entry.oid === oid)!.value;
+    expect(forge.asn1.derToOid(byOid('1.2.840.113549.1.9.3').value as string)).toBe(
+      '1.2.840.113549.1.7.1',
+    );
+    expect(Buffer.from(byOid('1.2.840.113549.1.9.4').value as string, 'binary')).toEqual(
+      Buffer.from(digest),
+    );
+    expect(
+      forge.asn1.utcTimeToDate(byOid('1.2.840.113549.1.9.5').value as string).toISOString(),
+    ).toBe('2026-12-06T08:30:00.000Z');
+  });
+
+  it('refuses signed attributes that are not a seal of this document', async () => {
+    const holder = p12Signer({ p12: identity.p12, passphrase: identity.passphrase });
+    const stranger = createTestP12({ profile: 'seal-leaf', commonName: 'Stranger' });
+    const strangerKey = p12Signer({ p12: stranger.p12, passphrase: stranger.passphrase });
+    const resign = async (attributes: forge.asn1.Asn1) => {
+      const signedAttributes = new Uint8Array(
+        Buffer.from(forge.asn1.toDer(attributes).getBytes(), 'binary'),
+      );
+      return { signedAttributes, signature: await holder.sign(signedAttributes) };
+    };
+    const parsed = async (sha256: Uint8Array) =>
+      forge.asn1.fromDer(
+        Buffer.from((await holder.sealDocumentDigest(sha256)).signedAttributes).toString('binary'),
+      );
+    const extra = forge.asn1.create(forge.asn1.Class.UNIVERSAL, forge.asn1.Type.SEQUENCE, true, [
+      forge.asn1.create(
+        forge.asn1.Class.UNIVERSAL,
+        forge.asn1.Type.OID,
+        false,
+        forge.asn1.oidToDer('1.2.840.113549.1.9.16.2.15').getBytes(),
+      ),
+      forge.asn1.create(forge.asn1.Class.UNIVERSAL, forge.asn1.Type.SET, true, [
+        forge.asn1.create(forge.asn1.Class.UNIVERSAL, forge.asn1.Type.NULL, false, ''),
+      ]),
+    ]);
+    const answers: [string, NonNullable<SealProvider['signDocumentDigest']>][] = [
+      ['another document', () => holder.sealDocumentDigest(new Uint8Array(32).fill(7))],
+      ['another certificate', (sha256) => strangerKey.sealDocumentDigest(sha256)],
+      [
+        'one attribute more',
+        async (sha256) => {
+          const set = await parsed(sha256);
+          (set.value as forge.asn1.Asn1[]).push(extra);
+          return resign(set);
+        },
+      ],
+      [
+        'one attribute less',
+        async (sha256) => {
+          const set = await parsed(sha256);
+          (set.value as forge.asn1.Asn1[]).pop();
+          return resign(set);
+        },
+      ],
+      [
+        'not DER',
+        async () => ({
+          signedAttributes: new Uint8Array([1, 2, 3]),
+          signature: new Uint8Array(256),
+        }),
+      ],
+    ];
+    for (const [what, signDocumentDigest] of answers) {
+      const wrong: SealProvider = {
+        kind: 'remote',
+        certificateChain: () => holder.certificateChain(),
+        sign: (data) => holder.sign(data),
+        signDocumentDigest,
+      };
+      const error = await rejection(seal(pdf, { signer: wrong }));
+      expect({ what, code: error.code, details: error.details }).toEqual({
+        what,
+        code: 'SEAL_FAILED',
+        details: { option: 'signer', reason: 'signed_attributes_mismatch' },
+      });
+    }
+
+    // Right attributes, signature by another key: refused as before.
+    const forged: SealProvider = {
+      kind: 'remote',
+      certificateChain: () => holder.certificateChain(),
+      sign: (data) => holder.sign(data),
+      signDocumentDigest: async (sha256) => {
+        const sealed = await holder.sealDocumentDigest(sha256);
+        return { ...sealed, signature: await strangerKey.sign(sealed.signedAttributes) };
+      },
+    };
+    expect((await rejection(seal(pdf, { signer: forged }))).details).toEqual({
+      option: 'signer',
+      reason: 'signature_mismatch',
+    });
+  });
+
+  it('refuses signed attributes in any form but the one a seal has', async () => {
+    const holder = p12Signer({ p12: identity.p12, passphrase: identity.passphrase });
+    const { asn1 } = forge;
+    const U = asn1.Class.UNIVERSAL;
+    const T = asn1.Type;
+    const OIDS = {
+      contentType: '1.2.840.113549.1.9.3',
+      messageDigest: '1.2.840.113549.1.9.4',
+      signingTime: '1.2.840.113549.1.9.5',
+    };
+    type Node = forge.asn1.Asn1;
+    const bytes = (node: Node) => Buffer.from(asn1.toDer(node).getBytes(), 'binary');
+    const attributeOf = (set: Node, oid: string) =>
+      (set.value as Node[]).find(
+        (entry) => asn1.derToOid((entry.value as Node[])[0]!.value as string) === oid,
+      )!;
+    const valuesOf = (set: Node, oid: string) => (attributeOf(set, oid).value as Node[])[1]!;
+    const sorted = (set: Node) => {
+      (set.value as Node[]).sort((a, b) => Buffer.compare(bytes(a), bytes(b)));
+      return set;
+    };
+    const time = (type: number, text: string) => asn1.create(U, type, false, text);
+    const withTime = (set: Node, value: Node) => {
+      valuesOf(set, OIDS.signingTime).value = [value];
+      return sorted(set);
+    };
+    const octets = (fill: number) =>
+      asn1.create(U, T.OCTETSTRING, false, String.fromCharCode(fill).repeat(32));
+    const minutes = (n: number) => new Date(Date.now() + n * 60_000);
+
+    // Each case changes honest attributes into something a wrong, broken or hostile signer
+    // could answer with, signed by the real key, so only the attribute checks can refuse it.
+    const cases: [string, (set: Node) => Node | Buffer][] = [
+      [
+        'two message digest values, the right one first',
+        (set) => {
+          (valuesOf(set, OIDS.messageDigest).value as Node[]).push(octets(0x41));
+          return sorted(set);
+        },
+      ],
+      [
+        'a second message digest attribute',
+        (set) => {
+          (set.value as Node[]).push(
+            asn1.create(U, T.SEQUENCE, true, [
+              asn1.create(U, T.OID, false, asn1.oidToDer(OIDS.messageDigest).getBytes()),
+              asn1.create(U, T.SET, true, [octets(0x41)]),
+            ]),
+          );
+          return sorted(set);
+        },
+      ],
+      [
+        'a content type that is not id-data',
+        (set) => {
+          valuesOf(set, OIDS.contentType).value = [
+            asn1.create(U, T.OID, false, asn1.oidToDer('1.2.840.113549.1.7.2').getBytes()),
+          ];
+          return sorted(set);
+        },
+      ],
+      [
+        'a signing time in 2001',
+        (set) =>
+          withTime(set, time(T.UTCTIME, asn1.dateToUtcTime(new Date('2001-01-01T00:00:00Z')))),
+      ],
+      [
+        'a signing time in 2049',
+        (set) =>
+          withTime(set, time(T.UTCTIME, asn1.dateToUtcTime(new Date('2049-01-01T00:00:00Z')))),
+      ],
+      [
+        'a signing time eleven minutes ago',
+        (set) => withTime(set, time(T.UTCTIME, asn1.dateToUtcTime(minutes(-11)))),
+      ],
+      [
+        'a signing time eleven minutes ahead',
+        (set) => withTime(set, time(T.UTCTIME, asn1.dateToUtcTime(minutes(11)))),
+      ],
+      [
+        'a UTCTime without seconds and with an offset',
+        (set) => {
+          // Now, written as local time in +0530 without seconds: forge reads it as a time.
+          const local = asn1.dateToUtcTime(new Date(Date.now() + 330 * 60_000)).slice(0, 10);
+          return withTime(set, time(T.UTCTIME, `${local}+0530`));
+        },
+      ],
+      [
+        'a UTCTime without seconds',
+        (set) => withTime(set, time(T.UTCTIME, `${asn1.dateToUtcTime(new Date()).slice(0, 10)}Z`)),
+      ],
+      [
+        'a GeneralizedTime before 2050',
+        (set) => withTime(set, time(T.GENERALIZEDTIME, asn1.dateToGeneralizedTime(new Date()))),
+      ],
+      [
+        'a signing time that is not a time',
+        (set) => withTime(set, asn1.create(U, T.PRINTABLESTRING, false, 'yesterday')),
+      ],
+      ['attributes out of DER set order', (set) => ((set.value as Node[]).reverse(), set)],
+      [
+        'an attribute whose SEQUENCE is context-specific',
+        (set) => {
+          attributeOf(set, OIDS.contentType).tagClass = asn1.Class.CONTEXT_SPECIFIC;
+          return sorted(set);
+        },
+      ],
+      [
+        'a value SET of the application class',
+        (set) => {
+          valuesOf(set, OIDS.signingTime).tagClass = asn1.Class.APPLICATION;
+          return sorted(set);
+        },
+      ],
+      [
+        'an outer SET that is context-specific, as it is embedded',
+        (set) => {
+          set.tagClass = asn1.Class.CONTEXT_SPECIFIC;
+          set.type = 0;
+          return set;
+        },
+      ],
+      [
+        'a length that is not minimal',
+        (set) => {
+          const der = bytes(set);
+          // One length byte more than DER uses: 0x81 nn becomes 0x82 00 nn.
+          const count = der[1]! & 0x7f;
+          expect(der[1]! & 0x80).toBe(0x80);
+          return Buffer.concat([
+            Buffer.from([0x31, 0x80 | (count + 1), 0x00]),
+            der.subarray(2, 2 + count),
+            der.subarray(2 + count),
+          ]);
+        },
+      ],
+      ['trailing bytes', (set) => Buffer.concat([bytes(set), Buffer.from([5, 0])])],
+    ];
+    for (const [what, change] of cases) {
+      const wrong: SealProvider = {
+        kind: 'remote',
+        certificateChain: () => holder.certificateChain(),
+        sign: (data) => holder.sign(data),
+        signDocumentDigest: async (sha256) => {
+          const honest = await holder.sealDocumentDigest(sha256);
+          const changed = change(
+            asn1.fromDer(Buffer.from(honest.signedAttributes).toString('binary')),
+          );
+          const signedAttributes = new Uint8Array(
+            Buffer.isBuffer(changed) ? changed : bytes(changed),
+          );
+          return { signedAttributes, signature: await holder.sign(signedAttributes) };
+        },
+      };
+      const once = await signedOnce();
+      for (const attempt of [
+        () => seal(pdf, { signer: wrong }),
+        () => countersign(once, { signer: wrong }),
+      ]) {
+        const error = await rejection(attempt());
+        expect({ what, code: error.code, details: error.details }).toEqual({
+          what,
+          code: 'SEAL_FAILED',
+          details: { option: 'signer', reason: 'signed_attributes_mismatch' },
+        });
+      }
+    }
+
+    // The honest answer, and one nine minutes off, still seal.
+    for (const signingTime of [undefined, minutes(-9), minutes(9)]) {
+      const right: SealProvider = {
+        kind: 'remote',
+        certificateChain: () => holder.certificateChain(),
+        sign: (data) => holder.sign(data),
+        signDocumentDigest: (sha256) =>
+          holder.sealDocumentDigest(sha256, signingTime ? { signingTime } : {}),
+      };
+      expect((await verifySeal(await seal(pdf, { signer: right }))).valid).toBe(true);
+    }
+  });
+
+  it('keeps the signing time out of a seal made with a key held here', async () => {
+    // A local seal has no signing-time attribute; one made by a key holder for someone else
+    // always has. So the two can never be the same signed bytes.
+    const sealed = await seal(pdf, { p12: identity.p12, passphrase: identity.passphrase });
+    expect(Buffer.from(sealed).includes(Buffer.from('2a864886f70d010905', 'hex'))).toBe(false);
   });
 
   it('reports no signed digest for a signature that does not check out', async () => {
@@ -309,12 +641,12 @@ describe('seal providers', () => {
   it('refuses a digest that is not 32 bytes', async () => {
     const holder = p12Signer({ p12: identity.p12, passphrase: identity.passphrase });
     for (const wrong of [new Uint8Array(0), new Uint8Array(20), new Uint8Array(64)]) {
-      const error = await rejection(holder.signDigest(wrong));
+      const error = await rejection(holder.sealDocumentDigest(wrong));
       expect(error.code).toBe('VALIDATION');
       expect(error.details).toEqual({ field: 'sha256' });
     }
     const notBytes = 'a'.repeat(32) as unknown as Uint8Array;
-    expect((await rejection(holder.signDigest(notBytes))).code).toBe('VALIDATION');
+    expect((await rejection(holder.sealDocumentDigest(notBytes))).code).toBe('VALIDATION');
   });
 
   it('needs a p12 file or a signer', async () => {

@@ -54,6 +54,27 @@ describe('describeTransferStep', () => {
         ),
       ),
     ).toBe('Ravi accepted, and the workspace moved to their account. The previous owner left.');
+    // Seal keys do not follow a workspace into another account, and the history says so.
+    expect(
+      describeTransferStep(
+        step(
+          'workspace.transfer_accepted',
+          { previousOwner: 'left', billingAdminsChanged: 0, sealKeysRevoked: 1 },
+          'Ravi',
+        ),
+      ),
+    ).toBe(
+      'Ravi accepted, and the workspace moved to their account. The previous owner left. One API key with the Codevibe seal scope was revoked, because the seal is in the name of an account.',
+    );
+    expect(
+      describeTransferStep(
+        step(
+          'workspace.transfer_accepted',
+          { previousOwner: 'left', billingAdminsChanged: 0, sealKeysRevoked: 3 },
+          'Ravi',
+        ),
+      ),
+    ).toContain('3 API keys with the Codevibe seal scope were revoked');
   });
 
   it('marks the endings where nothing changed', () => {

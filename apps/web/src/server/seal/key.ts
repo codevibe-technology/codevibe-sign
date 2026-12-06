@@ -43,7 +43,8 @@ export function readPreviousCertificates(path: string | undefined): Previous {
 
 /**
  * Opens this install's seal key, the same file and passphrase the sign server seals with, and
- * returns something that can sign a digest with it. The key stays inside the returned object:
+ * returns something that can seal a document digest with it: it builds the signed attributes
+ * of the seal and signs those, never bytes handed to it. The key stays inside the returned object:
  * nothing here returns, prints or logs it or its passphrase.
  */
 export function openSealKey(config: KeyEnv): SealKeyHolder {
@@ -64,7 +65,8 @@ export function openSealKey(config: KeyEnv): SealKeyHolder {
       return { chain, sha256 };
     },
     previous: async () => previous,
-    signDigest: (digest) => signer.signDigest(digest),
+    sealDocumentDigest: (documentDigest, signingTime) =>
+      signer.sealDocumentDigest(documentDigest, { signingTime }),
   };
 }
 

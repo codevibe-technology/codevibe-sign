@@ -1,6 +1,8 @@
 import forge from 'node-forge';
 import { SignError } from '@codevibe_technology/sign-core';
-import { certificateDer, readP12 } from './cms';
+import { certificateDer, readP12, sealAttributesDer, type SealedDigest } from './cms';
+
+export type { SealedDigest };
 
 /**
  * Where the seal key lives. `seal()` builds the CMS structure itself and asks the provider
@@ -17,6 +19,15 @@ export interface SealProvider {
    * signature value.
    */
   sign(data: Uint8Array): Promise<Uint8Array>;
+  /**
+   * For a signer that builds the signed attributes itself and signs only those, such as the
+   * Codevibe seal service. It gets the SHA-256 of the bytes the signature covers (the CMS
+   * message digest) and returns its signed attributes with the signature over them. When a
+   * provider has it, `seal()` and `countersign()` call it in place of `sign`, check that the
+   * attributes are a seal's attributes for this document and this certificate and nothing
+   * more, and embed them unchanged.
+   */
+  signDocumentDigest?(sha256: Uint8Array): Promise<SealedDigest>;
 }
 
 export interface P12SignerOptions {
@@ -25,47 +36,38 @@ export interface P12SignerOptions {
   passphrase?: string;
 }
 
-/** A `SealProvider` that can also sign a SHA-256 digest someone else computed. */
+/** A `SealProvider` that can also seal a document digest someone else computed. */
 export interface DigestSealProvider extends SealProvider {
   /**
-   * Signs a SHA-256 digest (32 bytes) with the seal key (RSASSA-PKCS1-v1_5) and returns the
-   * raw signature value: the same value `sign(data)` returns for the data with that digest.
-   * For a server that holds the key and signs for another one, which sends only the digest
-   * of its signed attributes. Throws `VALIDATION` when the digest is not 32 bytes.
+   * Seals a document another server holds, from its SHA-256 message digest (32 bytes): builds
+   * the signed attributes of a seal here (content-type `id-data`, that digest, `signingTime`
+   * and signing-certificate-v2 of this certificate), signs them and returns both. This is
+   * what a server that holds the key uses to sign for one that does not. The caller chooses
+   * the digest and nothing else, so the key never signs bytes it did not build. Throws
+   * `VALIDATION` when the digest is not 32 bytes.
    */
-  signDigest(sha256: Uint8Array): Promise<Uint8Array>;
+  sealDocumentDigest(sha256: Uint8Array, options?: { signingTime?: Date }): Promise<SealedDigest>;
 }
 
 const fromBinary = (binary: string) => new Uint8Array(Buffer.from(binary, 'binary'));
-const SHA256_BYTES = 32;
 
 /** The default provider: the key and certificates come from a PKCS#12 file. */
 export function p12Signer(options: P12SignerOptions): DigestSealProvider {
   const identity = readP12(options.p12, options.passphrase ?? '');
+  const sign = (data: Uint8Array) => {
+    const md = forge.md.sha256.create();
+    md.update(Buffer.from(data).toString('binary'));
+    return fromBinary(identity.key.sign(md));
+  };
   return {
     kind: 'p12',
     async certificateChain() {
       return identity.chain.map((certificate) => fromBinary(certificateDer(certificate)));
     },
-    async sign(data) {
-      const md = forge.md.sha256.create();
-      md.update(Buffer.from(data).toString('binary'));
-      return fromBinary(identity.key.sign(md));
-    },
-    async signDigest(sha256) {
-      if (!(sha256 instanceof Uint8Array) || sha256.length !== SHA256_BYTES) {
-        throw new SignError('VALIDATION', 'A SHA-256 digest is 32 bytes.', {
-          field: 'sha256',
-        });
-      }
-      // forge signs what `digest()` returns under the OID of `algorithm`: the digest is
-      // given as it is, with nothing hashed here.
-      const digest = Buffer.from(sha256).toString('binary');
-      const prehashed = {
-        algorithm: 'sha256',
-        digest: () => forge.util.createBuffer(digest),
-      } as unknown as forge.md.MessageDigest;
-      return fromBinary(identity.key.sign(prehashed));
+    sign: async (data) => sign(data),
+    async sealDocumentDigest(sha256, { signingTime = new Date() } = {}) {
+      const signedAttributes = sealAttributesDer(identity.certificate, sha256, signingTime);
+      return { signedAttributes, signature: sign(signedAttributes) };
     },
   };
 }
