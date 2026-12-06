@@ -815,9 +815,16 @@ key. Elsewhere every route below answers 404.
   table and the release before keep working during a rolling deploy. 0026 had an earlier
   form, never released, that renamed `digest`; `0027_seal_service_repair` detects a database
   that ran it (a `signed_digest` column) and brings it to the same shape, and does nothing to
-  the log otherwise. Names are checked with one function, `printableName`
-  (`lib/seal-service.ts`), when a verification is sent, when an operator names an internal
-  account, in `sealedFor`, and again on the stored name each time a seal is asked for.
+  the log otherwise. Names are normalised with `normalName` (NFKC, single spaces) and checked with
+  `nameProblem` (`lib/printable-name.ts`) when a verification is sent (organisation and
+  contact person), when an operator names an internal account, in `sealedFor`, and again on
+  the stored name each time a seal is asked for. It refuses control and format characters,
+  private-use, unassigned and surrogate code points, letters that draw nothing, variation
+  selectors outside an emoji sequence, more than four combining marks in a row and a word
+  that mixes Latin with Cyrillic or Greek; a zero-width joiner or non-joiner is allowed
+  inside a word of a script that writes with one, and a joiner after a virama at the end of
+  a word. The message names the character. `seal-admin` prints through `forTerminal`, which
+  takes control and format characters out, and warns about mixed scripts in stored names.
 - **Key** (`server/seal/key.ts`). The same `SEAL_P12_PATH` and `SEAL_PASSPHRASE` the sign server
   seals with, opened once per process through `p12Signer().sealDocumentDigest`, which builds
   and signs the attributes; there is no call that signs a digest as it is. Nothing returns or

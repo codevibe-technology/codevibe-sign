@@ -1,5 +1,8 @@
 import { z } from 'zod';
 import { gstinProblem } from './billing/gst';
+import { nameProblem, normalName } from './printable-name';
+
+export { nameProblem, normalName, printableName } from './printable-name';
 
 /**
  * The Codevibe seal service as the browser and the server both see it: the scopes an API key
@@ -47,69 +50,23 @@ export function taxIdProblem(kind: TaxIdKind, value: string): string | null {
   return null;
 }
 
+/** One line of text, stored in one form: NFKC, single spaces, no edges. */
 const line = (max: number) =>
   z
     .string()
-    .transform((value) => value.replace(/\s+/g, ' ').trim())
+    .transform(normalName)
     .pipe(z.string().max(max, `Keep this under ${max} characters`));
 
-/**
- * Scripts that write real words with a zero-width joiner or non-joiner: the scripts of India
- * and its neighbours, where they choose the form of a conjunct, and Arabic script, where
- * Urdu, Persian and others use the non-joiner between letters.
- */
-const JOINER_SCRIPTS = [
-  /\p{Script=Devanagari}/u,
-  /\p{Script=Bengali}/u,
-  /\p{Script=Gurmukhi}/u,
-  /\p{Script=Gujarati}/u,
-  /\p{Script=Oriya}/u,
-  /\p{Script=Tamil}/u,
-  /\p{Script=Telugu}/u,
-  /\p{Script=Kannada}/u,
-  /\p{Script=Malayalam}/u,
-  /\p{Script=Sinhala}/u,
-  /\p{Script=Arabic}/u,
-];
-const LETTER_OR_MARK = /^[\p{L}\p{M}]$/u;
-const JOINERS = /[\u200C\u200D]/u;
-const UNPRINTABLE = /[\p{Cc}\p{Cf}\u115F\u1160\u2800\u3164\uFFA0]|\u034F|\u17B4|\u17B5/u;
-
-/**
- * A zero-width joiner or non-joiner is part of the word only with a letter or mark on each
- * side, both of the same one of those scripts. Anywhere else (at an edge, beside a space, a
- * digit, Latin or another joiner, or between two scripts) it only hides something.
- */
-function joinerInPlace(before: string | undefined, after: string | undefined): boolean {
-  if (!before || !after || !LETTER_OR_MARK.test(before) || !LETTER_OR_MARK.test(after)) {
-    return false;
-  }
-  return JOINER_SCRIPTS.some((script) => script.test(before) && script.test(after));
-}
-
-/**
- * Whether a name can be printed as it is on the public verify page: no control characters,
- * no invisible format characters (direction overrides, zero-width marks), and none of the
- * characters that are letters or symbols by category but draw nothing, so a name could hide
- * text or look like another: the Hangul fillers, the Khmer inherent vowels, the combining
- * grapheme joiner and the blank Braille pattern. The one exception is a zero-width joiner
- * or non-joiner inside a word of a script that writes with them, as many Indian names do.
- */
-export function printableName(value: string): boolean {
-  const characters = Array.from(value);
-  return characters.every((character, index) =>
-    JOINERS.test(character)
-      ? joinerInPlace(characters[index - 1], characters[index + 1])
-      : !UNPRINTABLE.test(character),
-  );
-}
+/** A name that is printed for others to read; the message names the character refused. */
+const printed = (schema: z.ZodString) =>
+  schema.superRefine((value, ctx) => {
+    const problem = nameProblem(value);
+    if (problem) ctx.addIssue({ code: 'custom', message: problem });
+  });
 
 export const sealVerificationShape = {
   organisationName: line(160).pipe(
-    z
-      .string()
-      .min(2, 'Enter the registered name of the organisation')
-      .refine(printableName, 'Remove the characters that cannot be printed'),
+    printed(z.string().min(2, 'Enter the registered name of the organisation')),
   ),
   taxIdKind: z.enum(TAX_ID_KINDS, { error: 'Choose GSTIN or PAN' }),
   taxId: z
@@ -117,7 +74,7 @@ export const sealVerificationShape = {
     .transform((value) => value.replace(/\s+/g, '').toUpperCase())
     .pipe(z.string().min(1, 'Enter the GSTIN or the PAN of the organisation').max(15)),
   contactName: line(120).pipe(
-    z.string().min(2, 'Enter the name of the person we can ask about this request'),
+    printed(z.string().min(2, 'Enter the name of the person we can ask about this request')),
   ),
   contactEmail: z
     .string()

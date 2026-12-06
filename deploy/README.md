@@ -398,6 +398,29 @@ A database that ran a build made from the development branch before accounts exi
 (migrations named `0013_billing` or `0014_plan_v2` in `app_migrations`) cannot be upgraded in
 place; the app stops at start-up and says so. Restore the backup taken before that build.
 
+**Only for a database that ran a build of the seal service from before it was released.**
+One such build made migration `0026_seal_service_attributes` in another form, which renamed
+`app_seal_log.digest` to `signed_digest`. You have such a database if `app_seal_log` has a
+column named `signed_digest`:
+
+```sh
+docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c \
+  "select 1 from information_schema.columns where table_name = '"'"'app_seal_log'"'"' and column_name = '"'"'signed_digest'"'"'"'
+```
+
+No released version and no database made from one is in this state; if the query returns no
+row, skip this. If it returns a row, migration `0027_seal_service_repair` renames the column
+back and drops `sealed_through` on the next upgrade, and two things have to be done first:
+
+1. Stop every instance of the old build before you migrate. Its code reads and writes the
+   columns that 0027 renames and drops, so it fails as soon as the migration has run. Do not
+   upgrade this database with instances of both builds running.
+2. Drop every view of your own on `app_seal_log` (reports, an admin dashboard), and create
+   them again after the upgrade. A view that names `sealed_through` stops the migration, and
+   with it the start of the app; a view made with `select *` keeps the old column names
+   until it is made again. `select view_name from information_schema.view_table_usage where
+table_name = 'app_seal_log'` lists them.
+
 ## 12. Payments, invoices and Aadhaar eSign
 
 Everything here is optional. Without these settings the app runs as before and shows

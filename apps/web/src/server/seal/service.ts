@@ -9,7 +9,7 @@ import {
   type ServiceSeal,
 } from '@codevibe_technology/sign-server';
 import type { Plan } from '@/lib/plans';
-import { printableName, type SealVerificationStatus } from '@/lib/seal-service';
+import { nameProblem, normalName, type SealVerificationStatus } from '@/lib/seal-service';
 
 /**
  * The Codevibe seal service: `POST /v1/seal/sign`, `GET /v1/seal/certificates` and the seal
@@ -267,18 +267,19 @@ export function parseSealRequest(contentType: string | null, body: string | null
         'sealedFor must be text. Leave it out to seal for the verified organisation of this account.',
       );
     }
-    const clean = input.sealedFor.replace(/\s+/g, ' ').trim();
+    // Kept in one form (NFKC), so a name is stored and compared the same way everywhere.
+    const clean = normalName(input.sealedFor);
     if (clean.length > SEALED_FOR_MAX) {
       throw bad(`sealedFor must be ${SEALED_FOR_MAX} characters or fewer.`);
     }
     // Control characters, format characters such as direction overrides and zero-width
-    // marks, and letters that draw nothing: they can make a name read as something else.
-    // Looked for in what was sent too: trimming takes a byte order mark for white space.
-    if (!printableName(clean) || input.sealedFor.includes('\uFEFF')) {
-      throw bad(
-        'sealedFor must not hold control or invisible formatting characters. Send the name as plain text.',
-      );
-    }
+    // marks, letters that draw nothing, words that mix alphabets: they can make a name read
+    // as something else. A byte order mark is looked for in what was sent, because trimming
+    // takes it for white space.
+    const problem = input.sealedFor.includes('\uFEFF')
+      ? 'The name holds an invisible character, U+FEFF. Remove it and type the name as plain text.'
+      : nameProblem(clean);
+    if (problem) throw bad(`sealedFor cannot be used as it is. ${problem}`);
     sealedFor = clean === '' ? null : clean;
   }
   return { digest: input.documentDigest, requestId: input.requestId, sealedFor };
@@ -372,7 +373,7 @@ export function createSealService(deps: SealServiceDeps) {
     account: SealAccount,
     asked: string | null,
   ): { sealedFor: string; namedCustomer: string | null } {
-    const verified = account.organisationName?.replace(/\s+/g, ' ').trim();
+    const verified = account.organisationName ? normalName(account.organisationName) : '';
     if (!verified) {
       throw new Refusal(
         'not_verified',
@@ -381,10 +382,11 @@ export function createSealService(deps: SealServiceDeps) {
     }
     // A name stored before names were checked for invisible characters is checked here, so
     // it is never printed on the verify page as it is.
-    if (!printableName(verified)) {
+    const problem = nameProblem(verified);
+    if (problem) {
       throw new Refusal(
         'not_verified',
-        'The verified organisation name of this account holds characters that cannot be printed. Write to hello@codevibe.in to have the name corrected.',
+        `The verified organisation name of this account cannot be printed as it is. ${problem} Write to hello@codevibe.in to have the name corrected.`,
       );
     }
     if (asked === null || sameName(asked, verified)) {

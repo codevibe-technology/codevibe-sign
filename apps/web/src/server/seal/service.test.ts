@@ -271,13 +271,16 @@ describe('POST /v1/seal/sign', () => {
         'Acme\u200B Private Limited',
         'Acme\u3164Private Limited',
         'Acme\u2800Limited',
+        'State B\u0430nk of India',
+        'Acme \uE000 Limited',
       ]) {
         for (const internal of [false, true]) {
           const t = setup({ account: { internal, organisationName } });
           const answer = await t.service.sign(request());
           expect(answer.status).toBe(403);
           expect(errorOf(answer)).toBe('not_verified');
-          expect(messageOf(answer)).toContain('cannot be printed');
+          expect(messageOf(answer)).toContain('cannot be printed as it is');
+          expect(messageOf(answer)).toMatch(/U\+[0-9A-F]{4}/);
           expect(t.log).toHaveLength(0);
           expect(t.accounts.get('acct_1')?.credits).toBe(5);
         }
@@ -548,6 +551,37 @@ describe('POST /v1/seal/sign', () => {
       // And as the verified name of an account.
       const own = setup({ account: { organisationName: sealedFor } });
       expect((await own.service.sign(request())).status).toBe(200);
+    });
+
+    it('stores a name in one form and says which character it refuses', async () => {
+      const t = setup({ account: { internal: true } });
+      // Full-width letters are the same name: stored as plain ones.
+      const wide = await t.service.sign(
+        request({ ...good, sealedFor: 'Ｕｔｋａｒｓｈ   Traders' }),
+      );
+      expect(wide.status).toBe(200);
+      expect(t.log[0]).toMatchObject({ namedCustomer: 'Utkarsh Traders' });
+
+      const refused = async (sealedFor: string) => {
+        const answer = await setup({ account: { internal: true } }).service.sign(
+          request({ ...good, sealedFor }),
+        );
+        expect(answer.status).toBe(400);
+        return messageOf(answer);
+      };
+      expect(await refused('Acme\u202Edtl knaB')).toContain('U+202E, after "Acme"');
+      // A word that mixes alphabets reads as a name it is not: "Bank" with a Cyrillic a.
+      expect(await refused('State B\u0430nk of India')).toContain(
+        'mixes Latin letters with Cyrillic ones',
+      );
+      expect(await refused('Acme \uE000')).toContain('U+E000');
+      expect(await refused('Acme\uFE0F')).toContain('U+FE0F');
+      // Counted after normalising, which joins the first mark to its letter.
+      expect(await refused('Z\u0301\u0302\u0303\u0304\u0306\u0307algo')).toContain(
+        'combining marks',
+      );
+      // A byte order mark at the edge is refused, not trimmed away.
+      expect(await refused('\uFEFFAcme')).toContain('U+FEFF');
     });
 
     it('takes a sealedFor of exactly 200 characters', async () => {

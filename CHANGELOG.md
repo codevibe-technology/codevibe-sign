@@ -26,6 +26,13 @@ service was not yet open to customers, so nobody else is affected.
   were revoked. On upgrade, seal keys that somebody other than the account owner created are
   revoked once, with an entry in the audit log each (`api_key.seal_revoked`); the owner
   creates new ones under **Settings, API keys**.
+- Names that are printed for others (organisation, contact person, the customer a platform
+  seals for) are stored in one form (NFKC) and checked by one rule. Refused: invisible and
+  control characters, private-use and unassigned code points, stray variation selectors,
+  more than four combining marks in a row, and a word that mixes Latin with Cyrillic or Greek
+  letters. Zero-width joiners stay allowed where Indian scripts and Urdu write with them.
+  The refusal names the character. `seal-admin` strips control characters from everything it
+  prints and warns about mixed scripts in names stored earlier.
 - `POST /v1/verify` and `GET /v1/verify/{sha256}` answer `origin`: `envelope`, `service` or
   `unknown`. `valid` means the seal is intact and made with the server's certificate; only
   `origin: envelope` means the file is one of the server's own documents.

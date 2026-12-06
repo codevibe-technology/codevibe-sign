@@ -89,7 +89,7 @@ describe('the business verification form', () => {
       ['a non-joiner between Latin letters', `Ac${ZWNJ}me Limited`],
       ['at the start', `${ZWJ}रक्षा ट्रेडर्स`],
       ['at the end', `रक्षा ट्रेडर्स${ZWJ}`],
-      ['before a space', `रक्${ZWJ} षा ट्रेडर्स`],
+      ['before a space, with no virama before it', `रक${ZWJ} षा ट्रेडर्स`],
       ['after a space', `रक्षा ${ZWNJ}ट्रेडर्स`],
       ['doubled', `रक्${ZWJ}${ZWJ}षा ट्रेडर्स`],
       ['a joiner and a non-joiner together', `रक्${ZWJ}${ZWNJ}षा ट्रेडर्स`],

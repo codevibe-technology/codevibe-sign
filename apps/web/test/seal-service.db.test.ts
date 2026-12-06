@@ -1150,7 +1150,14 @@ create unique index app_seal_log_signed_attributes_key on app_seal_log (signed_d
         setSealInternal(sql, { target: acct.accountId, internal: true, decidedBy: 'ops' }),
       ).rejects.toMatchObject({ code: 'invalid' });
       // The name an operator gives is checked like every other name printed on the verify page.
-      for (const name of ['Hrvibe\u202E', 'Hr\u200Bvibe', 'Hrvibe\u3164', '\uFEFFHrvibe']) {
+      for (const name of [
+        'Hrvibe\u202E',
+        'Hr\u200Bvibe',
+        'Hrvibe\u3164',
+        '\uFEFFHrvibe',
+        'Hrvib\u0435', // a Cyrillic ie
+        'Hrvibe\u001B[2J',
+      ]) {
         await expect(
           setSealInternal(sql, { target: acct.accountId, internal: true, decidedBy: 'ops', name }),
         ).rejects.toMatchObject({ code: 'invalid' });
