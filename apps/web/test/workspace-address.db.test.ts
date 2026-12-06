@@ -97,6 +97,17 @@ describe.skipIf(!url)('workspace addresses against PostgreSQL', () => {
       expect(c.slug).toBe('settings-workspace');
     });
 
+    it('gives each of many workspaces with the same name made at once its own address', async () => {
+      const base = unique('sunrise-traders');
+      const owners = await Promise.all(Array.from({ length: 8 }, () => user()));
+      const made = await Promise.all(
+        owners.map((owner) => createWorkspace(sql, { name: base, userId: owner.id }, settings)),
+      );
+      expect(made.map((ws) => ws.slug).sort()).toEqual(
+        [base, ...Array.from({ length: 7 }, (_, i) => `${base}-${i + 2}`)].sort(),
+      );
+    });
+
     it('lets exactly one of two people claim the same address at once', async () => {
       const slug = unique('race');
       const [one, two] = await Promise.all([user('One'), user('Two')]);
