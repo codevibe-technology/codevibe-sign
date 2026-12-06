@@ -1,7 +1,7 @@
 {
   "name": "codevibe-sign",
   "private": true,
-  "description": "Open-source electronic signatures for documents: send, sign, seal and verify.",
+  "description": "Electronic signatures for documents: open-source libraries (Apache-2.0) and a source-available server (Elastic License 2.0).",
   "license": "Apache-2.0",
   "packageManager": "pnpm@10.11.0",
   "engines": {
