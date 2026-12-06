@@ -1,7 +1,9 @@
+import { createHash } from 'node:crypto';
 import forge from 'node-forge';
 import { PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber, PDFRef } from 'pdf-lib';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { SignError } from '@codevibe_technology/sign-core';
+import { countersign } from './countersign';
 import { signatureKind } from './placeholder';
 import { seal } from './seal';
 import { cscSigner, p12Signer, pkcs11Signer, type SealProvider } from './signer';
@@ -19,6 +21,10 @@ beforeAll(async () => {
   identity = createTestP12({ profile: 'seal-leaf' });
   root = createTestCa();
 });
+
+/** A file that already carries one signature and allows another. */
+const signedOnce = () =>
+  seal(pdf, { p12: identity.p12, passphrase: identity.passphrase, certify: false });
 
 async function rejection(promise: Promise<unknown>): Promise<SignError> {
   const error = await promise.then(
@@ -179,6 +185,122 @@ describe('seal providers', () => {
     expect(error.code).toBe('SEAL_FAILED');
     expect(error.message).toMatch(/not configured/);
     expect(error.details).toEqual({ option: 'signer', provider: kind });
+  });
+
+  it('reports a signer that cannot be reached as signer_unavailable', async () => {
+    const inner = p12Signer({ p12: identity.p12, passphrase: identity.passphrase });
+    const offline: SealProvider = {
+      kind: 'remote',
+      certificateChain: () => inner.certificateChain(),
+      sign: async () => {
+        throw new Error('connect ECONNREFUSED 203.0.113.9:443');
+      },
+    };
+    for (const run of [
+      seal(pdf, { signer: offline }),
+      countersign(await signedOnce(), { signer: offline }),
+    ]) {
+      const error = await rejection(run);
+      expect(error.code).toBe('SEAL_FAILED');
+      expect(error.details).toEqual({
+        option: 'signer',
+        provider: 'remote',
+        reason: 'signer_unavailable',
+        cause: 'connect ECONNREFUSED 203.0.113.9:443',
+      });
+    }
+    const noChain: SealProvider = {
+      kind: 'remote',
+      certificateChain: async () => {
+        throw new Error('timeout');
+      },
+      sign: (data) => inner.sign(data),
+    };
+    const error = await rejection(seal(pdf, { signer: noChain }));
+    expect(error.details).toMatchObject({ reason: 'signer_unavailable', provider: 'remote' });
+  });
+
+  it('keeps a SignError the signer throws', async () => {
+    const inner = p12Signer({ p12: identity.p12, passphrase: identity.passphrase });
+    const refusing: SealProvider = {
+      kind: 'remote',
+      certificateChain: () => inner.certificateChain(),
+      sign: async () => {
+        throw new SignError('SEAL_FAILED', 'This key may not seal any more.', {
+          reason: 'revoked',
+        });
+      },
+    };
+    const error = await rejection(seal(pdf, { signer: refusing }));
+    expect(error.message).toBe('This key may not seal any more.');
+    expect(error.details).toEqual({ reason: 'revoked' });
+  });
+
+  it('refuses a signature the seal certificate did not make', async () => {
+    const inner = p12Signer({ p12: identity.p12, passphrase: identity.passphrase });
+    const stranger = createTestP12({ commonName: 'Stranger' });
+    const strangerKey = p12Signer({ p12: stranger.p12, passphrase: stranger.passphrase });
+    const answers: [string, SealProvider['sign']][] = [
+      ['another key', (data) => strangerKey.sign(data)],
+      ['other data', () => inner.sign(new Uint8Array([1, 2, 3]))],
+      ['no signature', async () => new Uint8Array(256)],
+      ['nothing', async () => new Uint8Array(0)],
+    ];
+    for (const [what, sign] of answers) {
+      const wrong: SealProvider = {
+        kind: 'remote',
+        certificateChain: () => inner.certificateChain(),
+        sign,
+      };
+      for (const run of [
+        seal(pdf, { signer: wrong }),
+        countersign(await signedOnce(), { signer: wrong }),
+      ]) {
+        const error = await rejection(run);
+        expect({ what, code: error.code, details: error.details }).toEqual({
+          what,
+          code: 'SEAL_FAILED',
+          details: { option: 'signer', reason: 'signature_mismatch' },
+        });
+      }
+    }
+  });
+
+  it('signs a digest computed elsewhere to the same value as the data', async () => {
+    const holder = p12Signer({ p12: identity.p12, passphrase: identity.passphrase });
+    const data = new Uint8Array(Buffer.from('signed attributes of one signature'));
+    const digest = new Uint8Array(createHash('sha256').update(data).digest());
+    expect(Buffer.from(await holder.signDigest(digest)).toString('hex')).toBe(
+      Buffer.from(await holder.sign(data)).toString('hex'),
+    );
+
+    // A server without the key seals through one that has it, sending digests only.
+    const sent: Uint8Array[] = [];
+    const remote: SealProvider = {
+      kind: 'remote',
+      certificateChain: () => holder.certificateChain(),
+      sign: async (bytes) => {
+        const sha256 = new Uint8Array(createHash('sha256').update(bytes).digest());
+        sent.push(sha256);
+        return holder.signDigest(sha256);
+      },
+    };
+    const sealed = await seal(pdf, { signer: remote });
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toHaveLength(32);
+    const result = await verify(sealed, { trust: { certificates: [identity.certificatePem] } });
+    expect(result.valid).toBe(true);
+  });
+
+  it('refuses a digest that is not 32 bytes', async () => {
+    const holder = p12Signer({ p12: identity.p12, passphrase: identity.passphrase });
+    for (const wrong of [new Uint8Array(0), new Uint8Array(20), new Uint8Array(64)]) {
+      const error = await rejection(holder.signDigest(wrong));
+      expect(error.code).toBe('VALIDATION');
+      expect(error.details).toEqual({ field: 'sha256' });
+    }
+    const notBytes = 'a'.repeat(32) as unknown as Uint8Array;
+    expect((await rejection(holder.signDigest(notBytes))).code).toBe('VALIDATION');
   });
 
   it('needs a p12 file or a signer', async () => {

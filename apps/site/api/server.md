@@ -95,6 +95,45 @@ development only.
 | OTP          | 5 codes per 15 minutes and 10 per recipient over the envelope's life; each new code replaces the last; checks are saved atomically.              | `limits.otpCodesPerRecipient`                                                  |
 | Signed dates | Dates on signed documents are in UTC; the certificate page shows UTC and, with a zone set, the local time next to it.                            | `timeZone: 'Asia/Kolkata'` (`TIME_ZONE`), or `workspaceTimeZone` per workspace |
 
+## A seal key held somewhere else
+
+`sealer` takes a key file, or a signer for a key this server cannot read: one on a hardware
+token, in a key service, or on another server that signs for this one.
+
+```ts
+import type { SealProvider } from '@codevibe_technology/sign-server';
+
+const signer: SealProvider = {
+  kind: 'key-service',
+  // Not called by the server: it uses `certificates` below.
+  certificateChain: async () => [],
+  // RSASSA-PKCS1-v1_5 with SHA-256 over `data`, made by the key of the seal certificate.
+  sign: async (data) => keyService.sign('seal-key', data),
+};
+
+const sign = createSignServer({
+  // ...
+  sealer: { signer, certificates: [sealCertificatePem] },
+});
+```
+
+Give exactly one of `{ p12, passphrase }` and `{ signer, certificates }`. `certificates` is the
+seal certificate first, then the certificates that issued it, as PEM or DER; it is checked at
+start-up like a key file's, and sealed files are verified against its first certificate.
+
+The server builds the signature itself. `sign(data)` gets the signed attributes of one
+signature, a few hundred bytes that hold the SHA-256 of the file and of the certificate, so the
+document never leaves the server and the key never comes to it. A signer that only takes a
+digest can hash `data` with SHA-256 and sign that; on the side that holds a key file,
+`p12Signer().signDigest(sha256)` from `sign-pdf` makes the signature.
+
+When `sign` throws, the seal job fails and is retried, and no file is stored: the envelope stays
+completed without a sealed file until the signer answers. A failure that is not a `SignError`
+means the signer could not be reached; such a job is never dropped, `tick()` tries it again at
+least once an hour for as long as it takes. A `SignError` the signer throws is a refusal and
+follows the usual retries (see Background work). A signature the seal certificate did not make
+is refused before anything is written.
+
 ## OpenAPI
 
 The whole HTTP API is described in [`openapi.yaml`](https://github.com/codevibe-technology/codevibe-sign/blob/main/packages/server/openapi.yaml),

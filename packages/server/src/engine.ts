@@ -8,9 +8,9 @@ import type {
   Recipient,
 } from '@codevibe_technology/sign-core';
 import * as signPdf from '@codevibe_technology/sign-pdf';
-import type { CertificateBrand } from '@codevibe_technology/sign-pdf';
+import type { CertificateBrand, SealProvider } from '@codevibe_technology/sign-pdf';
 
-export type { CertificateBrand };
+export type { CertificateBrand, SealProvider };
 
 export interface PdfInfo {
   pageCount: number;
@@ -32,9 +32,14 @@ export interface PageBox {
   rotation: 0 | 90 | 180 | 270;
 }
 
-export interface SealOptions {
-  p12: Uint8Array;
-  passphrase: string;
+/** Where the seal key is: a PKCS#12 file, or a signer that holds it somewhere else. */
+export type SealKey =
+  | { p12: Uint8Array; passphrase: string; signer?: undefined }
+  | { signer: SealProvider; p12?: undefined; passphrase?: undefined };
+
+export type SealOptions = SealKey & SealDetails;
+
+export interface SealDetails {
   reason: string;
   location: string;
   signingTime: Date;
@@ -135,9 +140,15 @@ export interface PdfEngine {
   seal(pdf: Uint8Array, options: SealOptions): Promise<Uint8Array>;
   /**
    * Opens the sealing key and returns the certificate's SHA-256, refusing weak or expired
-   * keys. Called once at start-up; when present, sealed files are verified against it.
+   * keys. Called once at start-up; when present, sealed files are verified against it. With
+   * an external signer it gets the certificate chain (DER, seal certificate first) instead
+   * of the key file.
    */
-  sealCertificate?(options: { p12: Uint8Array; passphrase: string; allowWeakKey?: boolean }): {
+  sealCertificate?(
+    options:
+      | { p12: Uint8Array; passphrase: string; allowWeakKey?: boolean }
+      | { certificates: Uint8Array[]; allowWeakKey?: boolean },
+  ): {
     sha256: string;
   };
   /**

@@ -302,6 +302,16 @@ pass `signer`, any object with `certificateChain()` (DER, seal certificate first
 are typed placeholders in this version: each call fails with `SEAL_FAILED` and
 `details.provider`.
 
+A signer's own failure, anything it throws that is not a `SignError`, becomes `SEAL_FAILED`
+with `details.reason` `signer_unavailable` and `details.provider`, so you can tell "try again
+later" from a bad file or certificate. The signature it returns is checked against the seal
+certificate before it is written; one made with another key is refused with `details.reason`
+`signature_mismatch`.
+
+`p12Signer()` also has `signDigest(sha256)`: it signs a 32-byte SHA-256 digest computed
+elsewhere and returns the value `sign(data)` would for that data. Use it on the server that
+holds the key when another server sends only the digest of what it needs signed.
+
 The certificate is the operator's, not the signer's: it proves the file has not changed
 since sealing. Signer intent is proven by the certificate page and the audit trail.
 Errors: `SEAL_FAILED` (bad file or passphrase, no RSA key, weak key or certificate with
@@ -354,6 +364,9 @@ lock that covers fields it does not name. Keep such a file as it is.
 Opens the PKCS#12 file with the same checks as `seal()` and returns
 `{ pem, sha256, subject, notBefore, notAfter }`. Call it at start-up to fail early, and keep
 `sha256` (or `pem`) as what `verify()` should trust.
+
+When the key is not in a file, pass `{ certificates, allowWeakKey?, at? }` instead: the seal
+certificate first, then its issuers, as PEM or DER. The chain gets the same checks.
 
 ### `createDevSeal(options?) → DevSeal`
 

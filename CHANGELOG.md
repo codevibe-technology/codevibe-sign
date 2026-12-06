@@ -28,6 +28,13 @@ the minor version and says so in its first line.
 - The server passes the workspace to your store where it knows it: `load` and `listEvents`
   take an optional `{ workspaceId }`, and `commit` carries `options.workspaceId` on every
   save. The built-in stores ignore it.
+- The server can seal with a key it does not hold. `sealer` takes `{ signer, certificates }` in
+  place of `{ p12, passphrase }`, where `signer` is a `SealProvider` from `sign-pdf`: a key on
+  a hardware token, in a key service, or on another server that signs for this one. Only the
+  signed attributes of the signature, a few hundred bytes, go to the signer; the document
+  stays on the server. While the signer cannot be reached nothing is stored and the seal job
+  is tried again, at least once an hour, until it answers. A signature made with another key
+  is refused before it is written. A key file works as before.
 
 ### Packages
 
