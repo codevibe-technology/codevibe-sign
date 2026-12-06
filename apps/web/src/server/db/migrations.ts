@@ -838,7 +838,8 @@ with revoked as (
   where w.id = k.workspace_id
     and k.revoked_at is null
     and 'seal' = any (k.scopes)
-    and k.created_by is distinct from a.owner_user_id
+    -- An account that has no owner any more has nobody who could have created the key.
+    and (k.created_by is distinct from a.owner_user_id or a.owner_user_id is null)
   returning k.id, k.workspace_id, k.created_by, k.name, k.prefix, w.account_id
 )
 insert into app_audit_log (id, workspace_id, account_id, actor_id, action, target, data)

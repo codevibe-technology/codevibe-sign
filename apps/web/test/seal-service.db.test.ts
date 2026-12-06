@@ -970,18 +970,28 @@ create unique index app_seal_log_signed_attributes_key on app_seal_log (signed_d
       await db`insert into app_members (workspace_id, user_id, role)
         values (${ws.id}, ${adminId}, 'admin')`;
       // Keys as the release before made them: anyone who manages keys could tick the scope.
-      const key = async (createdBy: string | null, scopes: string[]) => {
+      const key = async (createdBy: string | null, scopes: string[], workspaceId = ws.id) => {
         const id = `key_${randomUUID()}`;
         await db`insert into app_api_keys (id, workspace_id, name, key_hash, prefix, created_by,
             scopes)
-          values (${id}, ${ws.id}, 'Key', ${hash(randomUUID())}, 'cvs_', ${createdBy}, ${scopes})`;
+          values (${id}, ${workspaceId}, 'Key', ${hash(randomUUID())}, 'cvs_', ${createdBy},
+            ${scopes})`;
         return id;
       };
+      // An account whose owner is gone, with a key whose creator is gone too.
+      const orphan = await createWorkspace(
+        db,
+        { name: 'Orphan', userId: await person('Gone') },
+        { mode: 'hosted', freeOverrides: {} },
+      );
+      await db`update app_accounts set owner_user_id = null where id = ${orphan.accountId}`;
       const keys = {
         ownerSeal: await key(ownerId, ['seal']),
         adminSeal: await key(adminId, ['seal']),
         adminBoth: await key(adminId, ['envelopes', 'seal']),
         nobodySeal: await key(null, ['seal']),
+        ownerlessSeal: await key(null, ['seal'], orphan.id),
+        ownerlessEnvelopes: await key(null, ['envelopes'], orphan.id),
         adminEnvelopes: await key(adminId, ['envelopes']),
       };
       const drop = async () => {
@@ -1091,7 +1101,7 @@ create unique index app_seal_log_signed_attributes_key on app_seal_log (signed_d
             select id from app_api_keys where revoked_at is null`;
           // The owner's seal key and the admin's envelope key are untouched.
           expect(live.map((k) => k.id).sort()).toEqual(
-            [t.keys.ownerSeal, t.keys.adminEnvelopes].sort(),
+            [t.keys.ownerSeal, t.keys.adminEnvelopes, t.keys.ownerlessEnvelopes].sort(),
           );
           const audit = await t.db<
             {
@@ -1104,9 +1114,11 @@ create unique index app_seal_log_signed_attributes_key on app_seal_log (signed_d
             select target, workspace_id, account_id, data from app_audit_log
             where action = 'api_key.seal_revoked'`;
           expect(audit.map((a) => a.target).sort()).toEqual(
-            [t.keys.adminSeal, t.keys.adminBoth, t.keys.nobodySeal].sort(),
+            // With the seal key of an account that has no owner: nobody there could have
+            // created it, though "no creator" and "no owner" compare as the same.
+            [t.keys.adminSeal, t.keys.adminBoth, t.keys.nobodySeal, t.keys.ownerlessSeal].sort(),
           );
-          for (const line of audit) {
+          for (const line of audit.filter((a) => a.target !== t.keys.ownerlessSeal)) {
             expect(line).toMatchObject({
               workspace_id: t.ws.id,
               account_id: t.ws.accountId,

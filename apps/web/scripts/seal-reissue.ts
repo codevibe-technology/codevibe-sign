@@ -155,8 +155,11 @@ try {
     // Created for its owner only, and never over an existing file.
     writeFileSync(target, made.p12, { mode: 0o400, flag: 'wx' });
   } catch (err) {
-    // Nothing of a run that failed stays: the list this run wrote is taken away again.
+    // Nothing of a run that failed stays: the list this run wrote is taken away again, and
+    // so is a seal file this run began to write. A file that was already there (EEXIST)
+    // is not this run's, and is left alone.
     rmSync(listTarget, { force: true });
+    if ((err as NodeJS.ErrnoException).code !== 'EEXIST') rmSync(target, { force: true });
     throw new Error(
       `Could not write ${target}: ${err instanceof Error ? err.message : String(err)}. Nothing was written.`,
       { cause: err },
