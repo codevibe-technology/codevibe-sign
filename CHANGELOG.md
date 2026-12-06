@@ -74,6 +74,13 @@ service was not yet open to customers, so nobody else is affected.
 - A server that pins the service's certificate can also pin the earlier ones:
   `previousCertificates` in `codevibeSealer`, or `CODEVIBE_SEAL_PREVIOUS_CERTIFICATES_BASE64`.
 
+### Dependencies
+
+- Dependencies move to their latest patch and minor releases, which clears the one open audit
+  advisory (minimatch, used only by the linter). `sign-pdf` now uses `@signpdf/signpdf` and
+  `@signpdf/utils` 4.1, and `sign-server` uses nodemailer 10.6.3. Both packages already require
+  Node 22, so nothing changes in how you call them. The web app moves to Next.js 16.5.
+
 ## 0.4.0 (6 December 2026)
 
 ### For products that embed the server
