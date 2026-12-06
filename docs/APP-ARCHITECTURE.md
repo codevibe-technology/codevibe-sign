@@ -775,13 +775,27 @@ key. Elsewhere every route below answers 404.
   catch-all, so they win. They hand the request to `createSealService` (`server/seal/service.ts`),
   which knows nothing about HTTP frameworks or SQL and holds the whole decision: address limit,
   key (hash lookup, then a constant-time comparison), key limit, `seal` scope, strict body,
-  replay, entitlement, signing, and one transaction that logs the seal and takes a credit.
+  replay, entitlement, who the seal is for, signing, and one transaction that logs the seal and
+  takes a credit.
+- **What is signed.** A request carries `documentDigest`, the SHA-256 of the document bytes the
+  seal covers. The service builds the CMS signed attributes itself (content type `id-data`,
+  that digest, `signingTime` from its own clock, `signingCertificateV2` of the current
+  certificate), signs them and returns them with the signature. It never signs bytes a caller
+  built, so the key cannot be used as a signing oracle for certificates, revocation lists or
+  attributes with a chosen time. Seals the install makes for its own envelopes carry no
+  signing-time attribute, so the two kinds can never be the same signed bytes.
+- **Who it is for.** Always the verified `organisation_name` of the account. A request that
+  names anybody else is refused with a 400 that says so. Only an internal account may name
+  its customer in `sealedFor`; the log then keeps the account's own name in `sealed_through`
+  and the verify page prints both.
 - **Records** (`SealStore`). `postgresSealStore` for the app, `memorySealStore` for unit tests.
   Migration `0025_seal_service` adds `scopes` to API keys (old keys get `envelopes`),
   `app_seal_accounts` (verification, `internal`), `app_seal_credits`, `app_seal_credit_ledger`
-  and `app_seal_log` (unique per account and request id).
+  and `app_seal_log` (unique per account and request id). `0026_seal_service_attributes` gives
+  the log `document_digest`, `signed_attributes`, `signed_digest` and `sealed_through`.
 - **Key** (`server/seal/key.ts`). The same `SEAL_P12_PATH` and `SEAL_PASSPHRASE` the sign server
-  seals with, opened once per process through `p12Signer().signDigest`. Nothing returns or
+  seals with, opened once per process through `p12Signer().sealDocumentDigest`, which builds
+  and signs the attributes; there is no call that signs a digest as it is. Nothing returns or
   logs the key.
 - **Entitlement.** Internal accounts always seal and are never charged. Others need an approved
   verification, then a plan in `SEAL_INCLUDED_PLANS` or a seal credit. A request already
@@ -790,8 +804,21 @@ key. Elsewhere every route below answers 404.
   at `SEAL_PRICE_INR`. `SEAL_PRICE_PLACEHOLDER_INR` stands in only on an install that is not
   live, so the flow can be tried with test payments.
 - **Verify.** The sign server gets `sealLog`; `PublicVerification.serviceSeal` then names who a
-  file was sealed for, and the verify page prints "Sealed by Codevibe for ... on ...". The log is
-  keyed by the digest the signature was made over, which `sign-pdf` reports as `signedDigest`.
+  file was sealed for, and the verify page prints "Sealed by Codevibe for ... on ..." with the
+  date of the log, and nothing more. The words "exactly the document sealed by Codevibe Sign on
+  this site" are kept for a file with an envelope on record here (`verifySummary`, `recorded`).
+  The log is found by the SHA-256 of the signed attributes in the file (`signedDigest` in
+  `sign-pdf`), not by the document digest, so asking for a seal over the digest of somebody
+  else's file puts no name on that file. It is asked only for an uploaded file whose seal
+  checked out: `GET /v1/verify/:sha256` never answers `serviceSeal` for a file the server does
+  not hold, and unknown hashes are limited to `verifyUnknownPer10Minutes` (10) per address.
+- **Rate limits** are counted in memory (`memoryRateLimiter`). That is right for how the app is
+  deployed: one `web` container running one Node process (`deploy/compose.yml`,
+  `node server.js`). Counts reset on a restart. Running more than one replica needs a shared
+  limiter first.
+- **Certificate.** `scripts/seal-reissue.ts` (bundled as `ops/seal-reissue.mjs`) issues a
+  seal-only certificate for the existing key; `SEAL_PREVIOUS_CERTIFICATES_PATH` keeps the old
+  one trusted here and published under `previous` at `GET /api/v1/seal/certificates`.
 - **Operator.** `scripts/seal-admin.ts` (bundled as `ops/seal-admin.mjs`) and, with
   `SEAL_ADMIN_TOKEN`, `/api/admin/seal/accounts` and `/api/admin/seal/usage`
   (`server/seal/admin-http.ts`). Every decision is written to `app_audit_log`.

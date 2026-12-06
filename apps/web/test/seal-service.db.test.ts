@@ -76,7 +76,10 @@ const hash = (value: string) => createHash('sha256').update(value).digest('hex')
 const holder: SealKeyHolder = {
   certificate: async () => ({ chain: ['-----LEAF-----'], sha256: CERTIFICATE_SHA }),
   previous: async () => [],
-  signDigest: async (digest) => Buffer.concat([Buffer.from('signed:'), Buffer.from(digest)]),
+  sealDocumentDigest: async (digest, at) => ({
+    signedAttributes: Buffer.concat([Buffer.from(`attributes at ${at.toISOString()}:`), digest]),
+    signature: Buffer.concat([Buffer.from('signed:'), Buffer.from(digest)]),
+  }),
 };
 
 function fakeRazorpay() {
@@ -164,7 +167,7 @@ describe.skipIf(!url)('the seal service against PostgreSQL', () => {
       address: '203.0.113.7',
       contentType: 'application/json',
       body: JSON.stringify({
-        digest: body.digest ?? hash(randomUUID()),
+        documentDigest: body.digest ?? hash(randomUUID()),
         algorithm: SEAL_SERVICE_ALGORITHM,
         requestId: body.requestId ?? randomUUID(),
         ...(body.sealedFor ? { sealedFor: body.sealedFor } : {}),
@@ -199,7 +202,7 @@ describe.skipIf(!url)('the seal service against PostgreSQL', () => {
     admin = postgres(url!, { max: 1, onnotice: () => {} });
     await admin.unsafe(`create schema ${schema}`);
     sql = postgres(url!, { max: 12, onnotice: () => {}, connection: { search_path: schema } });
-    expect(await migrateAll(sql)).toContain('app/0025_seal_service');
+    expect(await migrateAll(sql)).toContain('app/0026_seal_service_attributes');
   });
 
   beforeEach(() => {
@@ -368,12 +371,30 @@ describe.skipIf(!url)('the seal service against PostgreSQL', () => {
   describe('sealing', () => {
     it('logs the seal and takes one credit in one step', async () => {
       const acct = await approved(2);
-      const digest = hash('signed attributes');
+      const digest = hash('the bytes of a document');
       const requestId = randomUUID();
-      const answer = await ask(acct.key.key, { digest, requestId, sealedFor: 'Utkarsh Traders' });
+      // The attack first: an ordinary verified account names somebody else. Refused, with
+      // nothing logged and nothing charged.
+      const forged = await ask(acct.key.key, {
+        digest,
+        requestId,
+        sealedFor: 'Victim Bank Limited',
+      });
+      expect(forged.status).toBe(400);
+      expect(
+        await sql`select 1 from app_seal_log where account_id = ${acct.accountId}`,
+      ).toHaveLength(0);
+      expect(await sealCreditBalance(sql, acct.accountId)).toBe(2);
+
+      const answer = await ask(acct.key.key, { digest, requestId });
       expect(answer.status).toBe(200);
+      const signedAttributes = (answer.body as { signedAttributes: string }).signedAttributes;
+      const signedDigest = createHash('sha256')
+        .update(Buffer.from(signedAttributes, 'base64'))
+        .digest('hex');
       expect(answer.body).toMatchObject({
         requestId,
+        documentDigest: digest,
         certificateSha256: CERTIFICATE_SHA,
         loggedAt: NOW.toISOString(),
       });
@@ -382,8 +403,11 @@ describe.skipIf(!url)('the seal service against PostgreSQL', () => {
       const rows = await sql`select * from app_seal_log where account_id = ${acct.accountId}`;
       expect(rows).toHaveLength(1);
       expect(rows[0]).toMatchObject({
-        digest,
-        sealed_for: 'Utkarsh Traders',
+        document_digest: digest,
+        signed_digest: signedDigest,
+        signed_attributes: signedAttributes,
+        sealed_for: DETAILS.organisationName,
+        sealed_through: null,
         api_key_id: acct.key.id,
         billed: true,
       });
@@ -393,20 +417,27 @@ describe.skipIf(!url)('the seal service against PostgreSQL', () => {
         'api_key_id',
         'billed',
         'certificate_sha256',
-        'digest',
+        'document_digest',
         'id',
         'logged_at',
         'request_id',
         'sealed_for',
+        'sealed_through',
         'signature',
+        'signed_attributes',
+        'signed_digest',
       ]);
       const history = await sealCreditHistory(sql, acct.accountId);
       expect(history.filter((entry) => entry.kind === 'consume')).toHaveLength(1);
 
-      expect(await service().lookup(digest)).toMatchObject({
-        sealedFor: 'Utkarsh Traders',
+      // Found by the digest of the signed attributes, as the verify page reads it from a
+      // file; the document digest a caller sent finds nothing.
+      expect(await service().lookup(signedDigest)).toEqual({
+        sealId: (answer.body as { sealId: string }).sealId,
+        sealedFor: DETAILS.organisationName,
         sealedAt: NOW.toISOString(),
       });
+      expect(await service().lookup(digest)).toBeNull();
       expect(await service().lookup(hash('never sealed'))).toBeNull();
       expect(await sealUsage(sql, acct.accountId)).toMatchObject({ total: 1 });
     });
@@ -450,6 +481,20 @@ describe.skipIf(!url)('the seal service against PostgreSQL', () => {
       expect(logged?.count).toBe(2);
     });
 
+    it('logs each set of signed attributes once, and charges nothing for the one that waits', async () => {
+      const a = await approved(1);
+      const b = await approved(1);
+      const digest = hash('one digest, two accounts, the same second');
+      const first = await ask(a.key.key, { digest });
+      const second = await ask(b.key.key, { digest });
+      expect(first.status).toBe(200);
+      expect(second.status).toBe(503);
+      expect(await sealCreditBalance(sql, b.accountId)).toBe(1);
+      expect(await sql`select 1 from app_seal_log where document_digest = ${digest}`).toHaveLength(
+        1,
+      );
+    });
+
     it('keeps request ids apart per account', async () => {
       const a = await approved(1);
       const b = await approved(1);
@@ -485,11 +530,26 @@ describe.skipIf(!url)('the seal service against PostgreSQL', () => {
         expect((await ask(acct.key.key, body)).status).toBe(200);
       }
       expect(await sealCreditBalance(sql, acct.accountId)).toBe(0);
-      const rows = await sql<{ billed: boolean; sealed_for: string }[]>`
-        select billed, sealed_for from app_seal_log where account_id = ${acct.accountId}
+      const rows = await sql<
+        { billed: boolean; sealed_for: string; sealed_through: string | null }[]
+      >`
+        select billed, sealed_for, sealed_through from app_seal_log
+        where account_id = ${acct.accountId}
         order by sealed_for`;
       expect(rows.map((row) => row.billed)).toEqual([false, false, false]);
-      expect(rows.map((row) => row.sealed_for)).toEqual(['Hrvibe', 'Hrvibe', 'Utazzo World']);
+      expect(rows.map((row) => [row.sealed_for, row.sealed_through])).toEqual([
+        ['Hrvibe', null],
+        ['Hrvibe', null],
+        ['Utazzo World', 'Hrvibe'],
+      ]);
+      // The verify page names the customer and the platform it was sealed through.
+      const [customer] = await sql<{ signed_digest: string }[]>`
+        select signed_digest from app_seal_log
+        where account_id = ${acct.accountId} and sealed_for = 'Utazzo World'`;
+      expect(await service().lookup(customer!.signed_digest)).toMatchObject({
+        sealedFor: 'Utazzo World',
+        sealedThrough: 'Hrvibe',
+      });
       expect(await sealCreditHistory(sql, acct.accountId)).toEqual([]);
 
       // An internal account is not decided on like a customer.

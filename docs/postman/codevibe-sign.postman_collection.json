@@ -739,7 +739,7 @@
                 }
               ]
             },
-            "description": "Verify by SHA-256\n\nThe same answer without uploading the file: send the SHA-256 of the PDF you hold. The\nserver looks for a document it sealed with exactly that hash and checks its own stored\ncopy. A hash it never sealed answers `valid: false` with `unknown_document`, which is\nalso what a changed file gets, since any change gives another hash.\n\nNo API key is needed. It shares the per-address limit of the upload.",
+            "description": "Verify by SHA-256\n\nThe same answer without uploading the file: send the SHA-256 of the PDF you hold. The\nserver looks for a document it sealed with exactly that hash and checks its own stored\ncopy. A hash it never sealed answers `valid: false` with `unknown_document`, which is\nalso what a changed file gets, since any change gives another hash.\n\nNo API key is needed. It shares the per-address limit of the upload, and hashes the\nserver does not know are limited further: ten per address in ten minutes by default,\nthen `429`. On a server that runs a seal service, this route never says who a hash was\nsealed for; upload the file to `POST /v1/verify` for that.",
             "auth": { "type": "noauth" }
           }
         }

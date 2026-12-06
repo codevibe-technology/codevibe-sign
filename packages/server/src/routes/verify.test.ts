@@ -411,21 +411,83 @@ describe('a server that runs a seal service (sealLog)', () => {
     expect(asked).toEqual([DIGEST]);
   });
 
-  it('answers for the digest of a seal, though it holds no such file', async () => {
+  it('never says who a bare digest was sealed for: the log is asked only about a file in hand', async () => {
+    // The attack: no file, only a digest (of a seal, of signed attributes, of anything),
+    // sent to the public GET route to learn who had it sealed and when.
+    const asked: string[] = [];
     const h = harness({
       pdf: serviceEngine(),
-      sealLog: async (digest) => (digest === DIGEST ? entry : null),
+      sealLog: async (digest) => {
+        asked.push(digest);
+        return entry;
+      },
     });
-    const known = await h.call('GET', `/v1/verify/${DIGEST}`, { auth: false });
-    expect(known.json).toMatchObject({
-      valid: false,
-      reason: 'unknown_document',
-      sha256: DIGEST,
-      serviceSeal: entry,
+    for (const digest of [DIGEST, 'e'.repeat(64)]) {
+      const res = await h.call('GET', `/v1/verify/${digest}`, { auth: false });
+      expect(res.status).toBe(200);
+      expect(res.json).toMatchObject({ valid: false, reason: 'unknown_document', sha256: digest });
+      expect(res.json).not.toHaveProperty('serviceSeal');
+      expect(JSON.stringify(res.json)).not.toContain(entry.sealedFor);
+      expect(JSON.stringify(res.json)).not.toContain(entry.sealId);
+    }
+    expect(asked).toEqual([]);
+  });
+
+  it('names the platform a seal was asked through beside who it was sealed for', async () => {
+    const through = { ...entry, sealedFor: 'Acme Private Limited', sealedThrough: 'Hrvibe' };
+    const h = harness({ pdf: serviceEngine(), sealLog: async () => through });
+    const res = await h.call('POST', '/v1/verify', { body: upload(elsewhere), auth: false });
+    expect(res.json).toMatchObject({ valid: true, envelope: null, serviceSeal: through });
+  });
+
+  it('lets one address try only a few unknown hashes', async () => {
+    const hashes = (h: ReturnType<typeof harness>, headers?: Record<string, string>) =>
+      Promise.all(
+        [0, 1, 2, 3, 4].map(async (i) => {
+          const res = await h.call('GET', `/v1/verify/${i.toString(16).repeat(64)}`, {
+            auth: false,
+            ...(headers ? { headers } : {}),
+          });
+          return res.status;
+        }),
+      );
+    const proxied = harness({
+      pdf: serviceEngine(),
+      trustProxy: true,
+      limits: { verifyUnknownPer10Minutes: 3 },
     });
-    const unknown = await h.call('GET', `/v1/verify/${'e'.repeat(64)}`, { auth: false });
-    expect(unknown.json).toMatchObject({ valid: false, reason: 'unknown_document' });
-    expect(unknown.json).not.toHaveProperty('serviceSeal');
+    const from = (ip: string) => ({ 'x-forwarded-for': `203.0.113.250, ${ip}` });
+    expect(await hashes(proxied, from('198.51.100.1'))).toEqual([200, 200, 200, 429, 429]);
+    // Another address has its own count, and a file in hand is not counted here at all.
+    expect((await hashes(proxied, from('198.51.100.2')))[0]).toBe(200);
+    const upload1 = await proxied.call('POST', '/v1/verify', {
+      body: upload(elsewhere),
+      auth: false,
+      headers: from('198.51.100.1'),
+    });
+    expect(upload1.status).toBe(200);
+
+    const shared = harness({
+      pdf: serviceEngine(),
+      limits: { verifyUnknownSharedPer10Minutes: 2 },
+    });
+    expect(await hashes(shared)).toEqual([200, 200, 429, 429, 429]);
+    // Out of the box one address gets ten unknown hashes in ten minutes.
+    const defaults = harness({ pdf: serviceEngine(), trustProxy: true });
+    const statuses: number[] = [];
+    for (let i = 0; i < 12; i += 1) {
+      const res = await defaults.call(
+        'GET',
+        `/v1/verify/${'ab'.repeat(31)}${String(i).padStart(2, '0')}`,
+        {
+          auth: false,
+          headers: from('198.51.100.9'),
+        },
+      );
+      statuses.push(res.status);
+    }
+    expect(statuses.filter((status) => status === 200)).toHaveLength(10);
+    expect(statuses.slice(10)).toEqual([429, 429]);
   });
 
   it('leaves the answer as it was without a log, or when the log fails', async () => {

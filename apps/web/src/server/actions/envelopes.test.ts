@@ -47,6 +47,12 @@ vi.mock('../pdf', () => ({
       sha256: 'x',
     };
   },
+  verifySummary: (
+    _valid: boolean,
+    _reason: string | null,
+    _scope: string,
+    signatures: { recorded?: boolean } = {},
+  ) => (signatures.recorded === false ? 'Intact, but no envelope here.' : 'Authentic.'),
 }));
 vi.mock('../plans', () => ({
   workspacePlan: async () => ({}),
@@ -169,6 +175,15 @@ describe('verifyDocumentAction', () => {
         data: { valid: true, fileName: 'offer.pdf' },
       });
     }
+  });
+
+  it('does not call a sealed file this workspace’s document when it has no envelope here', async () => {
+    // The seal key also seals files of other workspaces and of servers that use the seal
+    // service: an intact seal alone is not "exactly the document sealed by this workspace".
+    expect(await verifyDocumentAction(pdf())).toMatchObject({
+      ok: true,
+      data: { valid: true, envelope: null, summary: 'Intact, but no envelope here.' },
+    });
   });
 });
 

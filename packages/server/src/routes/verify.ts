@@ -74,7 +74,23 @@ export function verifyRoutes(rt: Runtime) {
     return c.json(await verifySealedPdf(rt, bytes));
   });
 
-  app.get('/:sha256', async (c) => c.json(await verifySealedHash(rt, c.req.param('sha256'))));
+  app.get('/:sha256', async (c) => {
+    const answer = await verifySealedHash(rt, c.req.param('sha256'));
+    if (answer.reason === 'unknown_document') {
+      // Hashes this server knows nothing about are counted apart and much more tightly, so
+      // the route cannot be used to try digests in bulk.
+      const ip = clientIp(c, rt);
+      const known = ip !== 'unknown';
+      await enforce(
+        rt.limiter,
+        known ? `verify-unknown:ip:${addressKey(ip)}` : 'verify-unknown:shared',
+        known ? rt.limits.verifyUnknownPer10Minutes : rt.limits.verifyUnknownSharedPer10Minutes,
+        WINDOW_MS,
+        rt.clock.now(),
+      );
+    }
+    return c.json(answer);
+  });
 
   return app;
 }

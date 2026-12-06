@@ -117,7 +117,13 @@ export const verifyDocumentAction = workspaceAction(
           }
         : checked;
     const match = outcome.valid && found ? found : null;
-    return { ...outcome, fileName: input.file.name, envelope: match };
+    // An intact seal with no envelope here is not called this workspace's document: the same
+    // seal key seals files of other workspaces and of servers that use the seal service.
+    const summary =
+      outcome.valid && !match
+        ? verifySummary(true, null, 'workspace', { recorded: false })
+        : outcome.summary;
+    return { ...outcome, summary, fileName: input.file.name, envelope: match };
   },
 );
 

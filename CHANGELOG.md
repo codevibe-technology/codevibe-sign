@@ -11,6 +11,41 @@ the minor version and says so in its first line.
 
 <!-- #region releases -->
 
+## Unreleased
+
+Breaking for servers that seal through the Codevibe seal service: they need this release. The
+service was not yet open to customers, so nobody else is affected.
+
+### Security: the Codevibe seal service
+
+- A seal is always in the name of the verified organisation of the account. A request that
+  names anybody else in `sealedFor` is refused. Only Codevibe's own platform accounts may name
+  the customer they seal for, and the verify page then names both: "Sealed by Codevibe for
+  Acme Ltd, through Hrvibe".
+- The service no longer signs a digest the caller picks. A request carries `documentDigest`,
+  the SHA-256 of the document bytes; the service builds the signed attributes of the seal
+  itself, with its own signing time, signs them and returns them as `signedAttributes`. The
+  seal key cannot be made to sign anything else. `SealProvider` in `sign-pdf` has an optional
+  `signDocumentDigest` for this, and `p12Signer().signDigest` is replaced by
+  `sealDocumentDigest`.
+- The verify page says "Sealed by Codevibe for ... on ..." for a file sealed through the
+  service, with the date of the seal log, and nothing more. "Exactly the document sealed by
+  Codevibe Sign on this site" is said only of a file with an envelope on record.
+- `GET /v1/verify/{sha256}` no longer says who a hash was sealed for; that is told only to
+  someone who uploads the file. Unknown hashes on that route are limited to ten per address in
+  ten minutes (`limits.verifyUnknownPer10Minutes`).
+
+### Self-hosting
+
+- `ops/seal-reissue.mjs` issues a new certificate for the seal key an install already has,
+  for document signing only (`CA:FALSE`, `digitalSignature` and `nonRepudiation`,
+  `documentSigning`). It writes the new file next to the old one, prints the fingerprint and
+  changes nothing else. The old certificate stays trusted through
+  `SEAL_PREVIOUS_CERTIFICATES_PATH`, so files already sealed stay valid. See "Reissue the seal
+  certificate" in `deploy/README.md`.
+- A server that pins the service's certificate can also pin the earlier ones:
+  `previousCertificates` in `codevibeSealer`, or `CODEVIBE_SEAL_PREVIOUS_CERTIFICATES_BASE64`.
+
 ## 0.4.0 (6 December 2026)
 
 ### For products that embed the server

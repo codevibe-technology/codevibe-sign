@@ -101,15 +101,28 @@ export type SealVerificationDetails = z.output<typeof sealVerificationSchema>;
 export const maskTaxId = (value: string) =>
   value.length <= 4 ? value : `${'•'.repeat(value.length - 4)}${value.slice(-4)}`;
 
-/** "Sealed by Codevibe for Acme Ltd on 5 Dec 2026": the line of the public verify page. */
-export function sealedByLine(sealedFor: string, sealedAt: string, timeZone = 'UTC'): string {
+/** "Acme Ltd", or "Acme Ltd, through Hrvibe" when a verified platform sealed for its customer. */
+export function sealedForName(seal: { sealedFor: string; sealedThrough?: string | null }): string {
+  return seal.sealedThrough ? `${seal.sealedFor}, through ${seal.sealedThrough}` : seal.sealedFor;
+}
+
+/**
+ * "Sealed by Codevibe for Acme Ltd on 5 Dec 2026": the line of the public verify page, with
+ * the date from the seal log. A seal a platform asked for names both, "for Acme Ltd, through
+ * Hrvibe, on 5 Dec 2026", so the line always ends at an account Codevibe verified.
+ */
+export function sealedByLine(
+  seal: { sealedFor: string; sealedThrough?: string | null; sealedAt: string },
+  timeZone = 'UTC',
+): string {
+  const { sealedAt } = seal;
   const date = new Intl.DateTimeFormat('en-GB', {
     day: 'numeric',
     month: 'short',
     year: 'numeric',
     timeZone,
   }).format(new Date(sealedAt));
-  return `Sealed by Codevibe for ${sealedFor} on ${date}`;
+  return `Sealed by Codevibe for ${sealedForName(seal)}${seal.sealedThrough ? ',' : ''} on ${date}`;
 }
 
 export const SEAL_STATUS_TEXT: Record<SealVerificationStatus, { label: string; text: string }> = {

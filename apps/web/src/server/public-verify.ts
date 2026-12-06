@@ -6,7 +6,7 @@ import type {
   RecipientStatus,
 } from '@codevibe_technology/sign-core';
 import type { PublicVerification } from '@codevibe_technology/sign-server';
-import { sealedByLine } from '@/lib/seal-service';
+import { sealedByLine, sealedForName } from '@/lib/seal-service';
 import { verifySummary, type VerifyOutcome } from './pdf';
 
 export interface EvidenceRecipient {
@@ -49,16 +49,26 @@ export function pageOutcome(result: PublicVerification): VerifyOutcome & {
   evidence: SealedEvidence | null;
   serviceSeal: { sealedFor: string; sealedAt: string; line: string } | null;
 } {
+  // Only for a file that checked out, and never beside an envelope of this site: the log
+  // alone says nothing about the bytes in hand.
+  const service = result.valid && !result.envelope ? (result.serviceSeal ?? null) : null;
+  const line = service ? sealedByLine(service) : null;
   const signer = [result.signer?.commonName, result.signer?.organization]
     .filter(Boolean)
     .join(', ');
   const { envelope } = result;
   return {
     valid: result.valid,
-    summary: verifySummary(result.valid, result.reason, 'install', {
-      seal: result.seal,
-      earlier: result.earlierSignatures.length,
-    }),
+    // A file sealed through the seal service gets its one line and nothing more. The words
+    // "exactly the document sealed by Codevibe Sign on this site" are kept for a file whose
+    // envelope is on record here.
+    summary: line
+      ? `${line}.`
+      : verifySummary(result.valid, result.reason, 'install', {
+          seal: result.seal,
+          earlier: result.earlierSignatures.length,
+          recorded: result.envelope !== null || result.seal === 'provider_only',
+        }),
     reason: result.reason,
     signer: signer || null,
     signedAt: result.signedAt,
@@ -81,14 +91,9 @@ export function pageOutcome(result: PublicVerification): VerifyOutcome & {
           chain: envelope.chain,
         }
       : null,
-    // Only for a file that checked out: the log alone says nothing about the bytes in hand.
     serviceSeal:
-      result.valid && result.serviceSeal
-        ? {
-            sealedFor: result.serviceSeal.sealedFor,
-            sealedAt: result.serviceSeal.sealedAt,
-            line: sealedByLine(result.serviceSeal.sealedFor, result.serviceSeal.sealedAt),
-          }
+      service && line
+        ? { sealedFor: sealedForName(service), sealedAt: service.sealedAt, line }
         : null,
   };
 }

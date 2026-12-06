@@ -1175,7 +1175,7 @@
         "operationId": "verifySha256",
         "tags": ["Verification"],
         "summary": "Verify by SHA-256",
-        "description": "The same answer without uploading the file: send the SHA-256 of the PDF you hold. The\nserver looks for a document it sealed with exactly that hash and checks its own stored\ncopy. A hash it never sealed answers `valid: false` with `unknown_document`, which is\nalso what a changed file gets, since any change gives another hash.\n\nNo API key is needed. It shares the per-address limit of the upload.\n",
+        "description": "The same answer without uploading the file: send the SHA-256 of the PDF you hold. The\nserver looks for a document it sealed with exactly that hash and checks its own stored\ncopy. A hash it never sealed answers `valid: false` with `unknown_document`, which is\nalso what a changed file gets, since any change gives another hash.\n\nNo API key is needed. It shares the per-address limit of the upload, and hashes the\nserver does not know are limited further: ten per address in ten minutes by default,\nthen `429`. On a server that runs a seal service, this route never says who a hash was\nsealed for; upload the file to `POST /v1/verify` for that.\n",
         "security": [],
         "responses": {
           "200": {
@@ -4012,12 +4012,16 @@
             "type": "object",
             "additionalProperties": false,
             "required": ["sealId", "sealedFor", "sealedAt"],
-            "description": "Only on a server that runs a seal service, and only when the file's seal, or the SHA-256 asked about, is in its seal log: the seal was made for another server, which keeps the document and its audit trail. Absent otherwise.",
+            "description": "Only on a server that runs a seal service, only for a file the server was given or stores, and only when that file's seal is in its seal log: the seal was made for another server, which keeps the document and its audit trail. Never returned for a SHA-256 alone. Absent otherwise.",
             "properties": {
               "sealId": { "type": "string" },
               "sealedFor": {
                 "type": "string",
                 "description": "The organisation the file was sealed for."
+              },
+              "sealedThrough": {
+                "type": "string",
+                "description": "The verified account that asked for the seal, when `sealedFor` is its customer and not itself a verified account. Show both names."
               },
               "sealedAt": { "type": "string", "format": "date-time" }
             }

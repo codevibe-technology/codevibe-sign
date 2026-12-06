@@ -323,7 +323,13 @@ export interface PublicVerification {
    * Only from a server that runs a seal service: the file was sealed for another server,
    * which keeps the document. Absent otherwise.
    */
-  serviceSeal?: { sealId: string; sealedFor: string; sealedAt: IsoDateTime };
+  serviceSeal?: {
+    sealId: string;
+    sealedFor: string;
+    /** The verified account that asked for the seal, when `sealedFor` is its customer. */
+    sealedThrough?: string;
+    sealedAt: IsoDateTime;
+  };
 }
 
 export interface RecipientCorrection {

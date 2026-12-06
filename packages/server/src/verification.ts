@@ -77,13 +77,18 @@ export interface EarlierSignature {
 
 /**
  * A seal made through a seal service this server runs for other servers: who it was sealed
- * for and when, from the service's log. The log holds no document, only the digest the seal
- * was made over.
+ * for and when, from the service's log. The log holds no document, only digests.
  */
 export interface ServiceSeal {
   sealId: string;
   /** The organisation the file was sealed for. */
   sealedFor: string;
+  /**
+   * Set when `sealedFor` is not itself a verified account of the service: the verified
+   * account that asked for the seal, a platform that seals for its own customers. Show both
+   * names, so the attribution always ends at a verified account.
+   */
+  sealedThrough?: string;
   sealedAt: string;
 }
 
@@ -110,10 +115,12 @@ export interface PublicVerification {
   /** Present only for a valid file whose envelope this server still holds. */
   envelope: VerifiedEnvelope | null;
   /**
-   * Only on a server that runs a seal service (`sealLog`), and only when the seal is in its
-   * log: the file was sealed through the service, for `sealedFor`. With `GET
-   * /v1/verify/:sha256` the hash may also be the digest a seal was made over; the answer is
-   * then `unknown_document`, because the server holds no such file, with this set.
+   * Only on a server that runs a seal service (`sealLog`), only for a file the server has in
+   * hand (`POST /v1/verify`, or a file it stores), and only when the seal of that file is in
+   * the log: the file was sealed through the service, for `sealedFor`. Such a file has no
+   * envelope here; say who it was sealed for and when, and nothing more. A bare hash is
+   * never answered with this: `GET /v1/verify/:sha256` for a file the server does not hold
+   * is `unknown_document`.
    */
   serviceSeal?: ServiceSeal;
 }
@@ -315,8 +322,9 @@ export async function verifySealedPdf(rt: Runtime, bytes: Uint8Array): Promise<P
 
 /**
  * The same answer for the sealed file with this SHA-256, read from the server's own storage.
- * A hash this server never sealed answers `unknown_document`; with a seal service, the hash
- * may be the digest of a seal made for another server, and the answer then names it.
+ * A hash this server holds no file for answers `unknown_document` and nothing else. The log
+ * of a seal service is not asked: who a file was sealed for is told only to someone who has
+ * the file (`POST /v1/verify`), never for a digest alone.
  */
 export async function verifySealedHash(rt: Runtime, hash: string): Promise<PublicVerification> {
   const sha256 = hash.toLowerCase();
@@ -328,9 +336,7 @@ export async function verifySealedHash(rt: Runtime, hash: string): Promise<Publi
   const ref = await rt.store.findSealed?.(sha256);
   const bytes = ref ? await rt.files.get(sealedFileKey(ref.envelopeId, ref.documentId)) : null;
   if (!bytes || sha256Hex(bytes) !== sha256) {
-    // Not a file kept here. It may still be the digest of a seal made through the seal
-    // service, for a file that never came to this server.
-    return { ...result(sha256, 'unknown_document'), ...(await serviceSealOf(rt, sha256)) };
+    return result(sha256, 'unknown_document');
   }
   return verifySealedPdf(rt, bytes);
 }

@@ -82,12 +82,20 @@ describe('what the pages print', () => {
   });
 
   it('writes the line of the verify page', () => {
-    expect(sealedByLine('Acme Traders', '2026-12-05T10:00:00.000Z')).toBe(
+    expect(sealedByLine({ sealedFor: 'Acme Traders', sealedAt: '2026-12-05T10:00:00.000Z' })).toBe(
       'Sealed by Codevibe for Acme Traders on 5 Dec 2026',
     );
     // The date is the day in the given zone, not the reader's.
-    expect(sealedByLine('Acme', '2026-12-05T20:00:00.000Z', 'Asia/Kolkata')).toBe(
-      'Sealed by Codevibe for Acme on 6 Dec 2026',
-    );
+    expect(
+      sealedByLine({ sealedFor: 'Acme', sealedAt: '2026-12-05T20:00:00.000Z' }, 'Asia/Kolkata'),
+    ).toBe('Sealed by Codevibe for Acme on 6 Dec 2026');
+    // A platform's customer is named with the verified platform it was sealed through.
+    expect(
+      sealedByLine({
+        sealedFor: 'Utkarsh Traders',
+        sealedThrough: 'Hrvibe',
+        sealedAt: '2026-12-05T10:00:00.000Z',
+      }),
+    ).toBe('Sealed by Codevibe for Utkarsh Traders, through Hrvibe, on 5 Dec 2026');
   });
 });

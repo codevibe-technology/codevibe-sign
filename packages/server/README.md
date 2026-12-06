@@ -182,9 +182,15 @@ start-up like a key file's, and sealed files are verified against its first cert
 
 The server builds the signature itself. `sign(data)` gets the signed attributes of one
 signature, a few hundred bytes that hold the SHA-256 of the file and of the certificate, so the
-document never leaves the server and the key never comes to it. A signer that only takes a
-digest can hash `data` with SHA-256 and sign that; on the side that holds a key file,
-`p12Signer().signDigest(sha256)` from `sign-pdf` makes the signature.
+document never leaves the server and the key never comes to it.
+
+A signer that seals for servers it does not trust should not sign bytes they built. Give it
+`signDocumentDigest(sha256)` instead: it gets only the SHA-256 of the document bytes, builds
+the signed attributes itself and returns `{ signedAttributes, signature }`. The server then
+checks that the attributes are a seal's attributes for this document and this certificate and
+nothing more, and embeds them unchanged. On the side that holds a key file,
+`p12Signer().sealDocumentDigest(sha256, { signingTime })` from `sign-pdf` builds and signs
+them. The Codevibe seal service works this way.
 
 When `sign` throws, the seal job fails and is retried, and no file is stored: the envelope stays
 completed without a sealed file until the signer answers. A failure that is not a `SignError`

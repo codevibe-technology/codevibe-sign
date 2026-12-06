@@ -23,10 +23,13 @@ export { cscSigner, p12Signer, pkcs11Signer } from './signer';
 export type {
   CscSignerOptions,
   DigestSealProvider,
+  SealedDigest,
   P12SignerOptions,
   Pkcs11SignerOptions,
   SealProvider,
 } from './signer';
+export { reissueSealCertificate } from './reissue';
+export type { ReissueSealOptions, ReissuedSeal } from './reissue';
 export { createDevSeal } from './dev-seal';
 export type { DevSeal, DevSealOptions } from './dev-seal';
 export { ALREADY_SIGNED_MESSAGE } from './signatures';

@@ -663,8 +663,10 @@ matches `SIGN_HOST`, or clear both keys and run `./restart.sh` to turn the check
 ## 13. The seal service
 
 The cloud install can seal for other servers with its own seal key: self-hosted servers and
-other Codevibe products send a digest to `POST /api/v1/seal/sign` and get a signature back. It
-is off until you turn it on, and it exists only with `PLAN_MODE=hosted`.
+other Codevibe products send the SHA-256 digest of a document to `POST /api/v1/seal/sign`. The
+service builds the signed attributes of the seal around that digest, signs them and returns
+both; it never signs bytes a caller built. It is off until you turn it on, and it exists only
+with `PLAN_MODE=hosted`.
 
 1. In `.env` set `SEAL_SERVICE=true` and the price of one seal, `SEAL_PRICE_INR` (rupees
    before GST). While the price is unset on a live install (`BILLING_LIVE=true`) seal credits
@@ -695,7 +697,9 @@ is off until you turn it on, and it exists only with `PLAN_MODE=hosted`.
    ```
 
    Then create an API key with the **Codevibe seal** scope in that account's workspace and
-   give it to the product.
+   give it to the product. Only an internal account may name the customer it seals for
+   (`sealedFor`); the verify page then reads "Sealed by Codevibe for <customer>, through <name
+   sealed for>". Every other account seals for its own verified organisation name only.
 
 5. Optional: `SEAL_ADMIN_TOKEN` (at least 40 characters) turns on the same actions over HTTP
    for a private dashboard: `GET /api/admin/seal/accounts?status=pending`,
@@ -708,8 +712,48 @@ When you replace the seal certificate, list the old one in the file named by
 before still verify here and on servers that seal through the service. Those servers pick up
 the new certificate when they restart.
 
-The seal log (`app_seal_log`) holds one line per seal: digest, account, key, who it was sealed
-for and when. It never holds a document. Requests are limited per key and per address.
+The seal log (`app_seal_log`) holds one line per seal: the document digest, the attributes the
+service signed, account, key, who it was sealed for and when. It never holds a document.
+Requests are limited per key and per address. The limits are counted in the memory of the one
+`web` process this guide runs; they reset on a restart, and a second replica would need a
+shared limiter first.
+
+### Reissue the seal certificate
+
+A seal certificate should allow document signing and nothing else. If yours was made wider
+(it says `CA:TRUE`, or its extended key usage also lists email protection), issue a new
+certificate for the same key. The key does not change, and files already sealed stay valid.
+
+```sh
+cd /opt/codevibe-sign/src/deploy
+docker compose run --rm --no-deps --user 0 -v "$PWD/secrets:/seal" web \
+  node ops/seal-reissue.mjs /seal/seal.p12
+```
+
+The command reads the passphrase from `SEAL_PASSPHRASE` in `.env`. It writes
+`secrets/seal.reissued-<date>.p12` next to the current file, with the same key, the same
+passphrase and a new certificate: `CA:FALSE`, key usage `digitalSignature` and
+`nonRepudiation` only, extended key usage `documentSigning` only, valid for three years
+(`--days` changes that). It prints the new SHA-256 fingerprint and changes nothing else: the
+app keeps sealing with the current file until you swap them.
+
+To switch over:
+
+1. Save the line the command printed (`[{"pem":"...","until":"..."}]`) as
+   `secrets/seal-previous.json`, mount it in `compose.yml`
+   (`./secrets/seal-previous.json:/run/secrets/seal-previous.json:ro`) and set
+   `SEAL_PREVIOUS_CERTIFICATES_PATH=/run/secrets/seal-previous.json`. The old certificate then
+   stays trusted on the verify page and is listed under `previous` at
+   `GET /api/v1/seal/certificates`, so servers that seal through the service keep trusting
+   files sealed before.
+2. Keep a copy of the old file, then put the new one in its place:
+   `mv secrets/seal.p12 secrets/seal.old.p12 && mv secrets/seal.reissued-<date>.p12 secrets/seal.p12`.
+3. Run `./restart.sh`, drop a file sealed before and one sealed after on `/verify`, and check
+   both are valid.
+4. Publish the new fingerprint wherever the old one is published (the README, the docs), and
+   give it to products that pin the certificate, with the old one as a previous certificate.
+
+To go back, move `seal.old.p12` into place again and restart.
 
 ## Troubleshooting
 

@@ -110,6 +110,71 @@ describe('POST /api/verify', () => {
     expect(state.verified).toEqual([15]);
   });
 
+  it('never gives a file sealed through the seal service the words of an envelope', async () => {
+    // The attack: a customer of the seal service seals a file of their own on their own
+    // server. The seal is the site's own key, so the file checks out here. It must not be
+    // called "exactly the document sealed by Codevibe Sign on this site".
+    state.answer = answer({
+      envelope: null,
+      serviceSeal: {
+        sealId: 'seal_1',
+        sealedFor: 'Acme Traders',
+        sealedAt: '2026-12-05T10:00:00.000Z',
+      },
+    });
+    const { data } = (await (await post(form())).json()) as {
+      data: { valid: boolean; summary: string; evidence: unknown; serviceSeal: unknown };
+    };
+    expect(data.valid).toBe(true);
+    // The one line, with the date of the service log, and nothing more.
+    expect(data.summary).toBe('Sealed by Codevibe for Acme Traders on 5 Dec 2026.');
+    expect(JSON.stringify(data)).not.toMatch(/Authentic|on this site|exactly the document/);
+    expect(data.evidence).toBeNull();
+    expect(data.serviceSeal).toEqual({
+      sealedFor: 'Acme Traders',
+      sealedAt: '2026-12-05T10:00:00.000Z',
+      line: 'Sealed by Codevibe for Acme Traders on 5 Dec 2026',
+    });
+  });
+
+  it('names the platform when a seal was asked for its customer', async () => {
+    state.answer = answer({
+      envelope: null,
+      serviceSeal: {
+        sealId: 'seal_1',
+        sealedFor: 'Utkarsh Traders',
+        sealedThrough: 'Hrvibe',
+        sealedAt: '2026-12-05T10:00:00.000Z',
+      },
+    });
+    const { data } = (await (await post(form())).json()) as {
+      data: { summary: string; serviceSeal: { sealedFor: string } };
+    };
+    expect(data.summary).toBe(
+      'Sealed by Codevibe for Utkarsh Traders, through Hrvibe, on 5 Dec 2026.',
+    );
+    expect(data.serviceSeal.sealedFor).toBe('Utkarsh Traders, through Hrvibe');
+  });
+
+  it('keeps the words of an envelope for a file with an envelope on record here', async () => {
+    // No envelope and no entry in the seal log (the log could not be read, or the seal is
+    // older than it): the seal is intact, and that is all that is said.
+    state.answer = answer({ envelope: null });
+    const bare = (await (await post(form())).json()) as { data: { summary: string } };
+    expect(bare.data.summary).not.toMatch(/Authentic|exactly the document/);
+    expect(bare.data.summary).toMatch(/seal is intact .* no envelope with this exact file/);
+
+    // An envelope on record wins over a log entry, should both ever be there.
+    state.answer = answer({
+      serviceSeal: { sealId: 's', sealedFor: 'Acme', sealedAt: '2026-12-05T10:00:00.000Z' },
+    });
+    const recorded = (await (await post(form())).json()) as {
+      data: { summary: string; serviceSeal: unknown };
+    };
+    expect(recorded.data.summary).toMatch(/^Authentic\. This is exactly the document sealed by/);
+    expect(recorded.data.serviceSeal).toBeNull();
+  });
+
   it('explains a file that is not a valid sealed document', async () => {
     const cases: [PublicVerification['reason'], RegExp][] = [
       ['not_sealed', /carries no seal/],

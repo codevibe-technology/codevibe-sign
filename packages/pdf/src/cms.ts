@@ -344,10 +344,142 @@ export interface CadesInput {
   /** Signs the DER of the signed attributes with SHA-256 and RSA; returns the raw signature. */
   sign(data: Uint8Array): Promise<Uint8Array>;
   /**
+   * For a signer that builds the signed attributes itself, such as a seal service: it gets the
+   * SHA-256 of the signed content and returns its own signed attributes (DER) with the
+   * signature over them. Used in place of `sign` when given; the attributes are checked
+   * before they are embedded.
+   */
+  signDocumentDigest?(sha256: Uint8Array): Promise<SealedDigest>;
+  /**
    * Returns an RFC 3161 timestamp token (DER) over the signature value, or null to leave the
    * signature without one.
    */
   timestamp?(signature: Uint8Array): Promise<Uint8Array | null>;
+}
+
+/** What a signer that builds the signed attributes itself returns for one document digest. */
+export interface SealedDigest {
+  /** The signed attributes as the DER of their `SET OF Attribute`, the bytes that were signed. */
+  signedAttributes: Uint8Array;
+  /** The raw RSASSA-PKCS1-v1_5 SHA-256 signature over `signedAttributes`. */
+  signature: Uint8Array;
+}
+
+const SHA256_BYTES = 32;
+
+function timeValue(date: Date): forge.asn1.Asn1 {
+  // RFC 5652: UTCTime through 2049, GeneralizedTime after.
+  return date.getUTCFullYear() < 2050
+    ? asn1.create(Class.UNIVERSAL, Type.UTCTIME, false, asn1.dateToUtcTime(date))
+    : asn1.create(Class.UNIVERSAL, Type.GENERALIZEDTIME, false, asn1.dateToGeneralizedTime(date));
+}
+
+/**
+ * The signed attributes of a seal made for someone else's document: content-type `id-data`,
+ * the document's message digest, the signing time and signing-certificate-v2. The only thing
+ * the other side chooses is the 32-byte digest, so a key that signs nothing but these can
+ * never be made to sign a certificate, a revocation list or attributes of another shape.
+ * Returns the DER of the `SET OF Attribute`.
+ */
+export function sealAttributesDer(
+  certificate: forge.pki.Certificate,
+  documentDigest: Uint8Array,
+  signingTime: Date,
+  der = certificateDer(certificate),
+): Uint8Array {
+  if (!(documentDigest instanceof Uint8Array) || documentDigest.length !== SHA256_BYTES) {
+    throw new SignError('VALIDATION', 'A SHA-256 digest is 32 bytes.', { field: 'sha256' });
+  }
+  if (!(signingTime instanceof Date) || Number.isNaN(signingTime.getTime())) {
+    throw new SignError('VALIDATION', 'The signing time is not a date.', { field: 'signingTime' });
+  }
+  const attributes = derSorted([
+    attribute(OID.contentType, oid(OID.data)),
+    attribute(OID.messageDigest, octets(toBinary(documentDigest))),
+    attribute(OID.signingTime, timeValue(signingTime)),
+    attribute(OID.signingCertificateV2, signingCertificateV2(certificate, der)),
+  ]);
+  return new Uint8Array(fromBinary(asn1.toDer(set(attributes)).getBytes()));
+}
+
+const derOf = (node: forge.asn1.Asn1) => asn1.toDer(node).getBytes();
+
+/**
+ * Reads signed attributes a signer built and refuses anything but the four a seal carries,
+ * each exactly as this document and this certificate need it: content-type `id-data`, this
+ * content's digest, a signing time and signing-certificate-v2 of the seal certificate.
+ * Returns the attributes for embedding, byte for byte as they were signed.
+ */
+function checkedSealAttributes(
+  der: Uint8Array,
+  certificate: forge.pki.Certificate,
+  certificateBinary: string | undefined,
+  contentDigest: string,
+): forge.asn1.Asn1[] {
+  const wrong = (what: string) =>
+    new SignError(
+      'SEAL_FAILED',
+      `The signer returned signed attributes that do not belong to this document: ${what}.`,
+      { option: 'signer', reason: 'signed_attributes_mismatch' },
+    );
+  let node: forge.asn1.Asn1;
+  try {
+    node = parseDerExact(toBinary(der));
+  } catch {
+    throw wrong('they are not DER');
+  }
+  if (node.tagClass !== Class.UNIVERSAL || node.type !== Type.SET || !Array.isArray(node.value)) {
+    throw wrong('they are not a set of attributes');
+  }
+  const expected = new Map<string, string | null>([
+    [OID.contentType, derOf(oid(OID.data))],
+    [OID.messageDigest, derOf(octets(contentDigest))],
+    [OID.signingCertificateV2, derOf(signingCertificateV2(certificate, certificateBinary))],
+    [OID.signingTime, null],
+  ]);
+  const seen = new Set<string>();
+  for (const entry of node.value) {
+    const [type, values] = Array.isArray(entry.value) ? entry.value : [];
+    const value =
+      Array.isArray(values?.value) && values.value.length === 1 ? values.value[0] : null;
+    if (
+      entry.type !== Type.SEQUENCE ||
+      !Array.isArray(entry.value) ||
+      entry.value.length !== 2 ||
+      type?.type !== Type.OID ||
+      typeof type.value !== 'string' ||
+      values?.type !== Type.SET ||
+      !value
+    ) {
+      throw wrong('an attribute is malformed');
+    }
+    const name = asn1.derToOid(type.value);
+    if (!expected.has(name) || seen.has(name)) {
+      throw wrong(`attribute ${name} is not expected`);
+    }
+    seen.add(name);
+    const want = expected.get(name);
+    if (want !== null && derOf(value) !== want) {
+      throw wrong(
+        name === OID.messageDigest
+          ? 'the message digest is not the digest of this document'
+          : `attribute ${name} has another value`,
+      );
+    }
+    if (name === OID.signingTime) {
+      const at =
+        value.tagClass === Class.UNIVERSAL && typeof value.value === 'string'
+          ? value.type === Type.UTCTIME
+            ? asn1.utcTimeToDate(value.value)
+            : value.type === Type.GENERALIZEDTIME
+              ? asn1.generalizedTimeToDate(value.value)
+              : null
+          : null;
+      if (!at || Number.isNaN(at.getTime())) throw wrong('the signing time is not a time');
+    }
+  }
+  if (seen.size !== expected.size) throw wrong('an attribute is missing');
+  return node.value;
 }
 
 /**
@@ -383,7 +515,8 @@ function assertSignedBy(
  * attributes are content-type, message-digest and signing-certificate-v2, which is baseline
  * B-B. With a timestamp token the unsigned attribute signature-time-stamp is added, which
  * makes it B-T. The signing time lives in the signature dictionary's /M entry, as PAdES
- * requires.
+ * requires. A signer that builds the attributes itself (`signDocumentDigest`) adds its own
+ * signing-time attribute, because the time it vouches for is its own clock, not the caller's.
  */
 export async function buildCadesSignature(content: Buffer, input: CadesInput): Promise<Buffer> {
   const [certificate] = input.chain;
@@ -392,14 +525,31 @@ export async function buildCadesSignature(content: Buffer, input: CadesInput): P
       option: 'signer',
     });
   }
-  const signedAttributes = derSorted([
-    attribute(OID.contentType, oid(OID.data)),
-    attribute(OID.messageDigest, octets(sha256Binary(content))),
-    attribute(OID.signingCertificateV2, signingCertificateV2(certificate, input.chainDer[0])),
-  ]);
-
-  const toSign = fromBinary(asn1.toDer(set(signedAttributes)).getBytes());
-  const signature = await input.sign(new Uint8Array(toSign));
+  const contentDigest = sha256Binary(content);
+  let signedAttributes: forge.asn1.Asn1[];
+  let toSign: Buffer;
+  let signature: Uint8Array;
+  if (input.signDocumentDigest) {
+    // The signer builds the attributes. They are embedded as they came, after checking that
+    // they are a seal's attributes for this content and this certificate and nothing else.
+    const sealed = await input.signDocumentDigest(new Uint8Array(fromBinary(contentDigest)));
+    signedAttributes = checkedSealAttributes(
+      sealed.signedAttributes,
+      certificate,
+      input.chainDer[0],
+      contentDigest,
+    );
+    toSign = Buffer.from(sealed.signedAttributes);
+    signature = sealed.signature;
+  } else {
+    signedAttributes = derSorted([
+      attribute(OID.contentType, oid(OID.data)),
+      attribute(OID.messageDigest, octets(contentDigest)),
+      attribute(OID.signingCertificateV2, signingCertificateV2(certificate, input.chainDer[0])),
+    ]);
+    toSign = fromBinary(asn1.toDer(set(signedAttributes)).getBytes());
+    signature = await input.sign(new Uint8Array(toSign));
+  }
   assertSignedBy(certificate, toSign, signature);
   const token = input.timestamp ? await input.timestamp(signature) : null;
 

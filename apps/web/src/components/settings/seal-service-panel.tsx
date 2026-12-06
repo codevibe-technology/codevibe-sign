@@ -165,7 +165,7 @@ export function SealServicePanel({
       <Card data-testid="seal-verification">
         <CardHeader
           title="Business verification"
-          description="We check who is sealing before the Codevibe seal goes on their documents. The name you give is shown on the public verify page as “Sealed by Codevibe for …”."
+          description="We check who is sealing before the Codevibe seal goes on their documents. Every seal is made in the name you give here, and no other: it is shown on the public verify page as “Sealed by Codevibe for …”."
           action={
             status ? (
               <Badge tone={internal ? 'success' : TONES[status]}>

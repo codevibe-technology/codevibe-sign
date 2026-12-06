@@ -109,6 +109,8 @@ const DEFAULT_LIMITS: Required<Limits> = {
   maxAttachmentBytes: 10 * 1024 * 1024,
   verifyPer10Minutes: 30,
   verifySharedPer10Minutes: 300,
+  verifyUnknownPer10Minutes: 10,
+  verifyUnknownSharedPer10Minutes: 60,
   maxConcurrentVerifications: 4,
 };
 
@@ -151,6 +153,9 @@ function sealKey(sealer: SealerOptions): { key: SealKey; chain: Uint8Array[] | n
         kind: signer.kind,
         certificateChain: async () => chain,
         sign: (data) => signer.sign(data),
+        ...(typeof signer.signDocumentDigest === 'function'
+          ? { signDocumentDigest: (sha256: Uint8Array) => signer.signDocumentDigest!(sha256) }
+          : {}),
       },
     },
     chain,

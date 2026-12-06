@@ -17,8 +17,15 @@ import type { SealVerificationStatus } from '@/lib/seal-service';
  * costs, and what each refusal says. It knows nothing about HTTP frameworks or SQL; the
  * routes hand it a request and `SealStore` keeps its records.
  *
- * It signs a digest and nothing else. No document, file name or content ever reaches it, and
- * the log it keeps holds the digest, the account, who it was sealed for and when.
+ * No document, file name or content ever reaches it: a request carries the SHA-256 message
+ * digest of the document and nothing else to sign. The service builds the signed attributes
+ * of the seal itself (content type, that digest, its own clock, its certificate) and signs
+ * those, so its key never signs bytes a caller chose. The log holds the document digest, the
+ * account, who it was sealed for and when.
+ *
+ * Who a seal is for is not the caller's to say. It is the verified organisation of the
+ * account. Only an internal account, a Codevibe platform that seals for its own customers,
+ * may name one of them, and the log then keeps the platform's verified name beside it.
  */
 
 /** An API key as the service needs it. `keyHash` is the stored SHA-256 of the key, hex. */
@@ -34,7 +41,7 @@ export interface SealAccount {
   status: SealVerificationStatus | null;
   /** Verified, unlimited and never billed: Codevibe's own products. */
   internal: boolean;
-  /** The verified name, used when a request names nobody in `sealedFor`. */
+  /** The verified name. Every seal of the account is attributed to it. */
   organisationName: string | null;
   plan: Plan;
   /** Seal credits that can be spent now. */
@@ -45,15 +52,24 @@ export interface SealLogEntry {
   sealId: string;
   accountId: string;
   requestId: string;
-  digest: string;
+  /** The document's message digest, hex. Null on a seal logged before the service kept it. */
+  digest: string | null;
   sealedFor: string;
+  /** The verified account a platform sealed through, when `sealedFor` is its customer. */
+  sealedThrough: string | null;
   certificateSha256: string;
+  /** The signed attributes the service built, DER as base64. Null on a seal logged before. */
+  signedAttributes: string | null;
   /** The signature value, base64. It is in the sealed file too; it is not a secret. */
   signature: string;
   loggedAt: Date;
 }
 
 export interface NewSeal extends Omit<SealLogEntry, 'loggedAt'> {
+  digest: string;
+  signedAttributes: string;
+  /** SHA-256 of the signed attributes, hex: what the verify page finds the seal by. */
+  signedDigest: string;
   apiKeyId: string;
   /** Take one credit with this seal; false for an internal account or an included plan. */
   charge: boolean;
@@ -70,6 +86,8 @@ export interface SealStore {
    * Writes the seal to the log and, with `charge`, takes one credit, in one transaction.
    * `exists`: this request id was logged meanwhile; nothing was written or charged.
    * `no_credits`: the account has none left; nothing was written.
+   * `busy`: the same signed attributes are logged already, for another request that sealed
+   * the same digest in the same second; nothing was written or charged.
    */
   record(
     seal: NewSeal,
@@ -78,9 +96,15 @@ export interface SealStore {
     | { outcome: 'recorded'; entry: SealLogEntry }
     | { outcome: 'exists'; entry: SealLogEntry }
     | { outcome: 'no_credits' }
+    | { outcome: 'busy' }
   >;
-  /** The earliest seal logged over this digest, for the public verify page. */
-  findByDigest(digest: string): Promise<ServiceSeal | null>;
+  /**
+   * The seal whose signed attributes have this SHA-256, for the public verify page. Found by
+   * the attributes, not by the document digest, so asking for a seal over the digest of
+   * somebody else's file never puts a name on that file. There is at most one: the log
+   * takes each set of signed attributes once.
+   */
+  findBySignedDigest(signedDigest: string): Promise<ServiceSeal | null>;
 }
 
 /** The seal key, wherever it is. It never leaves this object. */
@@ -89,8 +113,15 @@ export interface SealKeyHolder {
   certificate(): Promise<{ chain: string[]; sha256: string }>;
   /** Certificates the service sealed with before. */
   previous(): Promise<SealServiceCertificates['previous']>;
-  /** The RSASSA-PKCS1-v1_5 signature over a SHA-256 digest. */
-  signDigest(digest: Uint8Array): Promise<Uint8Array>;
+  /**
+   * Builds the signed attributes of a seal over this document digest (content type, the
+   * digest, `signingTime`, the current certificate) and signs them. There is no way to have
+   * the key sign anything else.
+   */
+  sealDocumentDigest(
+    documentDigest: Uint8Array,
+    signingTime: Date,
+  ): Promise<{ signedAttributes: Uint8Array; signature: Uint8Array }>;
 }
 
 export interface SealLimits {
@@ -153,7 +184,7 @@ export interface SealHttpResponse<T> {
 
 const HEX_64 = /^[0-9a-f]{64}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
-const KEYS = new Set(['digest', 'algorithm', 'requestId', 'sealedFor']);
+const KEYS = new Set(['documentDigest', 'algorithm', 'requestId', 'sealedFor']);
 const MINUTE = 60_000;
 
 const STATUS: Record<SealServiceErrorCode, number> = {
@@ -198,17 +229,21 @@ export function parseSealRequest(contentType: string | null, body: string | null
     throw bad('The request body is not valid JSON.');
   }
   if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
-    throw bad('Send a JSON object with digest, algorithm and requestId.');
+    throw bad('Send a JSON object with documentDigest, algorithm and requestId.');
   }
   const input = parsed as Record<string, unknown>;
   const unknown = Object.keys(input).find((key) => !KEYS.has(key));
   if (unknown !== undefined) {
     throw bad(
-      `"${unknown.slice(0, 40)}" is not part of this request. Send only digest, algorithm, requestId and sealedFor.`,
+      unknown === 'digest'
+        ? '"digest" is no longer accepted. Send documentDigest: the SHA-256 of the document bytes the seal covers. The service builds and returns the signed attributes itself; update the client.'
+        : `"${unknown.slice(0, 40)}" is not part of this request. Send only documentDigest, algorithm, requestId and sealedFor.`,
     );
   }
-  if (typeof input.digest !== 'string' || !HEX_64.test(input.digest)) {
-    throw bad('digest must be the SHA-256 to sign as 64 lowercase hexadecimal characters.');
+  if (typeof input.documentDigest !== 'string' || !HEX_64.test(input.documentDigest)) {
+    throw bad(
+      'documentDigest must be the SHA-256 of the document bytes the seal covers, as 64 lowercase hexadecimal characters.',
+    );
   }
   if (input.algorithm !== SEAL_SERVICE_ALGORITHM) {
     throw bad(`algorithm must be ${SEAL_SERVICE_ALGORITHM}.`);
@@ -219,7 +254,9 @@ export function parseSealRequest(contentType: string | null, body: string | null
   let sealedFor: string | null = null;
   if (input.sealedFor !== undefined) {
     if (typeof input.sealedFor !== 'string') {
-      throw bad('sealedFor must be text: the name of the organisation the file is sealed for.');
+      throw bad(
+        'sealedFor must be text. Leave it out to seal for the verified organisation of this account.',
+      );
     }
     const clean = input.sealedFor.replace(/\s+/g, ' ').trim();
     if (clean.length > SEALED_FOR_MAX) {
@@ -228,10 +265,14 @@ export function parseSealRequest(contentType: string | null, body: string | null
     if (/\p{Cc}/u.test(clean)) throw bad('sealedFor must not hold control characters.');
     sealedFor = clean === '' ? null : clean;
   }
-  return { digest: input.digest, requestId: input.requestId, sealedFor };
+  return { digest: input.documentDigest, requestId: input.requestId, sealedFor };
 }
 
 const sha256 = (value: string) => createHash('sha256').update(value).digest();
+
+/** Two names are the same organisation name when only case, width or spacing differ. */
+const sameName = (a: string, b: string) =>
+  a.normalize('NFKC').toLowerCase() === b.normalize('NFKC').toLowerCase();
 
 export function createSealService(deps: SealServiceDeps) {
   const limits = { ...DEFAULT_SEAL_LIMITS, ...deps.limits };
@@ -304,7 +345,43 @@ export function createSealService(deps: SealServiceDeps) {
       `This account has no seal credits left. Buy seal credits in ${where}, then send the same request again.`,
     );
 
+  /**
+   * Who the seal is for. Always the verified organisation of the account; the request can
+   * only repeat that name. An internal account may name the customer it seals for, and the
+   * seal is then logged as for that customer, through the account's own verified name.
+   */
+  function attribution(
+    account: SealAccount,
+    asked: string | null,
+  ): { sealedFor: string; sealedThrough: string | null } {
+    const verified = account.organisationName?.replace(/\s+/g, ' ').trim();
+    if (!verified) {
+      throw new Refusal(
+        'not_verified',
+        `This account has no verified organisation name to seal for. Send the organisation details in ${where} and wait for approval.`,
+      );
+    }
+    if (asked === null || sameName(asked, verified)) {
+      return { sealedFor: verified, sealedThrough: null };
+    }
+    if (!account.internal) {
+      throw new Refusal(
+        'bad_request',
+        `sealedFor must be the verified organisation of this account, "${verified}", or be left out. Every seal is made for that organisation. To seal under another name, change the organisation details in ${where} and have them verified again.`,
+      );
+    }
+    return { sealedFor: asked, sealedThrough: verified };
+  }
+
   async function answer(entry: SealLogEntry, holder: SealKeyHolder): Promise<SealSignResponse> {
+    if (entry.digest === null || entry.signedAttributes === null) {
+      // Logged before the service built the signed attributes itself: it cannot be answered
+      // in the form clients now embed.
+      throw new Refusal(
+        'replay',
+        'This requestId belongs to a seal made before the service changed how it signs. Use a new requestId for each seal.',
+      );
+    }
     const current = await holder.certificate();
     let chain = current.chain;
     if (entry.certificateSha256 !== current.sha256) {
@@ -322,6 +399,8 @@ export function createSealService(deps: SealServiceDeps) {
       requestId: entry.requestId,
       sealId: entry.sealId,
       algorithm: SEAL_SERVICE_ALGORITHM,
+      documentDigest: entry.digest,
+      signedAttributes: entry.signedAttributes,
       signature: entry.signature,
       certificateChain: chain,
       certificateSha256: entry.certificateSha256,
@@ -378,14 +457,20 @@ export function createSealService(deps: SealServiceDeps) {
 
     const account = await deps.store.account(key.accountId);
     const { charge } = entitled(account);
+    const { sealedFor, sealedThrough } = attribution(account, input.sealedFor);
     const holder = holderOrRefuse();
     let signature: string;
+    let signedAttributes: string;
+    let signedDigest: string;
     let certificateSha256: string;
     try {
       certificateSha256 = (await holder.certificate()).sha256;
-      signature = Buffer.from(await holder.signDigest(Buffer.from(input.digest, 'hex'))).toString(
-        'base64',
-      );
+      // The signing time is this server's clock. The caller cannot choose it, or anything
+      // else in what is signed but the document digest.
+      const sealed = await holder.sealDocumentDigest(Buffer.from(input.digest, 'hex'), deps.now());
+      signedAttributes = Buffer.from(sealed.signedAttributes).toString('base64');
+      signedDigest = createHash('sha256').update(sealed.signedAttributes).digest('hex');
+      signature = Buffer.from(sealed.signature).toString('base64');
     } catch (err) {
       log('seal signing failed', { error: err instanceof Error ? err.message : String(err) });
       throw unavailable();
@@ -399,14 +484,27 @@ export function createSealService(deps: SealServiceDeps) {
         apiKeyId: key.id,
         requestId: input.requestId,
         digest: input.digest,
-        sealedFor: input.sealedFor ?? account.organisationName ?? 'a verified organisation',
+        sealedFor,
+        sealedThrough,
         certificateSha256,
+        signedAttributes,
+        signedDigest,
         signature,
         charge,
       },
       deps.now(),
     );
     if (result.outcome === 'no_credits') throw noCredits();
+    if (result.outcome === 'busy') {
+      // Another request sealed the same digest in this very second, so the attributes would
+      // be the same bytes. The log keeps one line per set of attributes; the next second
+      // gives this request its own.
+      throw new Refusal(
+        'seal_unavailable',
+        'The same document digest was sealed a moment ago under another request. Send the same request again in a few seconds.',
+        2,
+      );
+    }
     return answer(
       result.outcome === 'exists' ? same(result.entry, input.digest) : result.entry,
       holder,
@@ -463,9 +561,14 @@ export function createSealService(deps: SealServiceDeps) {
       }
     },
 
-    /** The seal log entry for a digest; what the verify page shows. */
-    lookup: (digest: string): Promise<ServiceSeal | null> =>
-      HEX_64.test(digest) ? deps.store.findByDigest(digest) : Promise.resolve(null),
+    /**
+     * The seal log entry for the SHA-256 of a seal's signed attributes; what the verify page
+     * shows for a file it was given, once that file's seal has checked out.
+     */
+    lookup: (signedDigest: string): Promise<ServiceSeal | null> =>
+      HEX_64.test(signedDigest)
+        ? deps.store.findBySignedDigest(signedDigest)
+        : Promise.resolve(null),
   };
 }
 

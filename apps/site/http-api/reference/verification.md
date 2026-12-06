@@ -386,7 +386,7 @@ The last hash of the chain, as printed on the certificate page.
 <div class="api-field">
 <p class="api-field__head"><code class="api-field__name">serviceSeal</code> <span class="api-field__type">object</span></p>
 
-Only on a server that runs a seal service, and only when the file's seal, or the SHA-256 asked about, is in its seal log: the seal was made for another server, which keeps the document and its audit trail. Absent otherwise.
+Only on a server that runs a seal service, only for a file the server was given or stores, and only when that file's seal is in its seal log: the seal was made for another server, which keeps the document and its audit trail. Never returned for a SHA-256 alone. Absent otherwise.
 
 <details class="api-field__children">
 <summary>Attributes of <code>serviceSeal</code></summary>
@@ -401,6 +401,12 @@ Only on a server that runs a seal service, and only when the file's seal, or the
 <p class="api-field__head"><code class="api-field__name">sealedFor</code> <span class="api-field__type">string</span></p>
 
 The organisation the file was sealed for.
+
+</div>
+<div class="api-field">
+<p class="api-field__head"><code class="api-field__name">sealedThrough</code> <span class="api-field__type">string</span></p>
+
+The verified account that asked for the seal, when `sealedFor` is its customer and not itself a verified account. Show both names.
 
 </div>
 <div class="api-field">
@@ -733,7 +739,10 @@ server looks for a document it sealed with exactly that hash and checks its own 
 copy. A hash it never sealed answers `valid: false` with `unknown_document`, which is
 also what a changed file gets, since any change gives another hash.
 
-No API key is needed. It shares the per-address limit of the upload.
+No API key is needed. It shares the per-address limit of the upload, and hashes the
+server does not know are limited further: ten per address in ten minutes by default,
+then `429`. On a server that runs a seal service, this route never says who a hash was
+sealed for; upload the file to `POST /v1/verify` for that.
 
 <p class="api-auth"><span class="api-auth__label">Auth</span> None. This route is public.</p>
 

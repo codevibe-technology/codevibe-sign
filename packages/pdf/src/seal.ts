@@ -106,7 +106,17 @@ function guarded(signer: SealProvider): SealProvider {
     kind: signer.kind,
     certificateChain: () => attempt(() => signer.certificateChain()),
     sign: (data) => attempt(() => signer.sign(data)),
+    ...(signer.signDocumentDigest
+      ? { signDocumentDigest: (sha256) => attempt(() => signer.signDocumentDigest!(sha256)) }
+      : {}),
   };
+}
+
+/** The provider's own way to build and sign the attributes, when it has one. */
+export function signDocumentDigestOf(signer: SealProvider) {
+  return signer.signDocumentDigest
+    ? { signDocumentDigest: (sha256: Uint8Array) => signer.signDocumentDigest!(sha256) }
+    : {};
 }
 
 export function sealProvider(options: SealOptions): SealProvider {
@@ -192,6 +202,7 @@ export async function seal(pdfBytes: Uint8Array, options: SealOptions): Promise<
         chain,
         chainDer,
         sign: (data) => signer.sign(data),
+        ...signDocumentDigestOf(signer),
         ...(timestamp ? { timestamp } : {}),
       }),
     );

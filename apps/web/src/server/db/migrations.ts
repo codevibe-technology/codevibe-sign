@@ -775,4 +775,25 @@ create index app_seal_log_digest_idx on app_seal_log (digest, logged_at);
 create index app_seal_log_account_idx on app_seal_log (account_id, logged_at desc);
 `,
   },
+  {
+    name: '0026_seal_service_attributes',
+    sql: `
+-- The service now gets the document's message digest and builds the signed attributes of
+-- the seal itself. What "digest" held until now was the SHA-256 of signed attributes the
+-- caller built: it keeps that meaning under its new name, and the verify page finds a seal
+-- by it. Seals logged before this have no document digest and no stored attributes.
+alter table app_seal_log rename column digest to signed_digest;
+alter index app_seal_log_digest_idx rename to app_seal_log_signed_digest_idx;
+alter table app_seal_log
+  add column document_digest text check (document_digest ~ '^[0-9a-f]{64}$'),
+  add column signed_attributes text,
+  -- The verified account a platform sealed through, when sealed_for names its customer.
+  add column sealed_through text;
+create index app_seal_log_document_digest_idx on app_seal_log (document_digest, logged_at);
+-- One log line per set of signed attributes, so a seal in a file names exactly one account.
+-- Seals logged before this are left out: nobody is named from them any more.
+create unique index app_seal_log_signed_attributes_key on app_seal_log (signed_digest)
+  where signed_attributes is not null;
+`,
+  },
 ];
