@@ -116,7 +116,8 @@ export interface SealStore {
    */
   /**
    * The seal logged for these signed attributes, with the name it was logged under and the
-   * verified name the account has now.
+   * verified name the account has now. That name is given only while the verification is
+   * approved: a name still waiting for review, rejected or suspended is nobody's verified name.
    */
   findBySignedDigest(
     signedDigest: string,
@@ -623,8 +624,8 @@ export function createSealService(deps: SealServiceDeps) {
       const found = await deps.store.findBySignedDigest(signedDigest);
       if (!found) return null;
       // A line logged before names were checked may hold a name that cannot be printed as
-      // it is. The page then shows the verified name the account has now, and nothing at
-      // all if that cannot be printed either.
+      // it is. The page then shows the approved verified name the account has now, and
+      // nothing at all if there is none or it cannot be printed either.
       const sealedFor = [found.sealedFor, found.verifiedName]
         .map((name) => (name ? normalName(name) : ''))
         .find((name) => name !== '' && nameProblem(name) === null);

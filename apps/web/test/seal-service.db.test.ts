@@ -466,6 +466,23 @@ describe.skipIf(!url)('the seal service against PostgreSQL', () => {
         sealedFor: DETAILS.organisationName,
         sealedAt: NOW.toISOString(),
       });
+      // Only while the verification is approved. A suspended account's name is not shown in
+      // place of the logged one; nothing is said about the seal then.
+      await decideSealVerification(sql, {
+        target: acct.accountId,
+        decision: 'suspend',
+        decidedBy: 'ops@codevibe.example',
+        note: 'test',
+      });
+      expect(await service().lookup(signedDigest)).toBeNull();
+      await decideSealVerification(sql, {
+        target: acct.accountId,
+        decision: 'reinstate',
+        decidedBy: 'ops@codevibe.example',
+      });
+      expect(await service().lookup(signedDigest)).toMatchObject({
+        sealedFor: DETAILS.organisationName,
+      });
       await sql`update app_seal_log set sealed_for = ${DETAILS.organisationName}
         where digest = ${signedDigest}`;
       expect(await sealUsage(sql, acct.accountId)).toMatchObject({ total: 1 });

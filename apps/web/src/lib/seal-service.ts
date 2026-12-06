@@ -65,6 +65,13 @@ const printedName = (max: number, missing: string) =>
   z
     .string()
     .superRefine((value, ctx) => {
+      // Length first: the rule below reads every character, and nothing longer than the
+      // limit has to be read at all. NFKC never makes text shorter by more than this.
+      const tooLong = `Keep this under ${max} characters`;
+      if (value.length > max * 20 || normalName(value).length > max) {
+        ctx.addIssue({ code: 'custom', message: tooLong });
+        return;
+      }
       const problem = sentNameProblem(value);
       if (problem) ctx.addIssue({ code: 'custom', message: problem });
     })

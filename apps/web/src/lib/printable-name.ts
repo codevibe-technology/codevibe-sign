@@ -20,6 +20,9 @@ const INDIC_SCRIPTS = [
   /^\p{Script=Telugu}$/u,
   /^\p{Script=Kannada}$/u,
   /^\p{Script=Malayalam}$/u,
+  // Santali and Manipuri, both languages of the Constitution's Eighth Schedule.
+  /^\p{Script=Ol_Chiki}$/u,
+  /^\p{Script=Meetei_Mayek}$/u,
   /^\p{Script=Sinhala}$/u,
 ];
 const SINHALA = INDIC_SCRIPTS.length - 1;
@@ -38,6 +41,9 @@ const VIRAMA = /^[\u094D\u09CD\u0A4D\u0ACD\u0B4D\u0BCD\u0C4D\u0CCD\u0D3B\u0D3C\u
  */
 const RA =
   /^[\u0930\u0931\u09B0\u09F0\u0A30\u0AB0\u0B30\u0BB0\u0BB1\u0C30\u0C31\u0CB0\u0CB1\u0D30\u0D31\u0DBB]$/u;
+
+/** The dot under a letter that makes another sound of it: za from ja, fa from pha. */
+const NUKTA = /^[\u093C\u09BC\u0A3C\u0ABC\u0B3C\u0CBC]$/u;
 
 const ZWNJ = '\u200C';
 const ZWJ = '\u200D';
@@ -103,7 +109,8 @@ function baseOf(characters: string[], index: number): string | undefined {
  *   a letter or mark of the same script (the joiner chooses the form of a conjunct), or
  *   anything that is not a letter: a space, punctuation, a symbol or the end. That is how
  *   Malayalam chillu letters and the Bengali khanda ta were written before they had
- *   characters of their own, and how a word-final halant is kept visible.
+ *   characters of their own, and how a word-final halant is kept visible. The letter under
+ *   the virama may carry a nukta.
  * - In an Indic script, a joiner between ra and a virama (eyelash ra and its relatives), and
  *   in Sinhala between any letter and the virama, which is how touching letters are asked for.
  * - In Arabic script, a non-joiner between two letters, as Urdu and Persian write.
@@ -133,7 +140,10 @@ function joinerInPlace(characters: string[], index: number): boolean {
     character !== undefined && INDIC_SCRIPTS[script]!.test(character);
 
   if (VIRAMA.test(before)) {
-    const letter = characters[index - 2];
+    // The virama sits on a letter of the script, or on a letter with a nukta.
+    const under = characters[index - 2];
+    const letter =
+      under !== undefined && NUKTA.test(under) && ofScript(under) ? characters[index - 3] : under;
     if (!ofScript(letter) || !LETTER.test(letter!)) return false;
     return !isLetterOrMark(after) || ofScript(after);
   }
@@ -168,6 +178,65 @@ const allowedScript = (character: string) =>
   SHARED.test(character) ||
   ARABIC.test(character) ||
   indicScript(character) !== -1;
+
+/**
+ * Characters that belong to no script and draw a plain upright stroke: the danda that ends a
+ * sentence in Indian scripts, the divides sign and the box-drawing line. Between two English
+ * letters each reads as a lowercase L or a capital I.
+ */
+const STROKE = /^[\u0964\u2223\u2502]$/u;
+const isLatinLetter = (character: string | undefined) =>
+  character !== undefined && LETTER.test(character) && LATIN.test(character);
+const isWordCharacter = (character: string) =>
+  /^[\p{L}\p{M}\p{N}]$/u.test(character) || STROKE.test(character) || isJoiner(character);
+
+interface MixedWord {
+  word: string;
+  /** The characters that are not English ones, with their code points. */
+  strangers: string;
+}
+
+/**
+ * Words that mix English letters with letters, signs or digits of an Indic script or of
+ * Arabic, or that hold an upright stroke between two English letters. Many of those
+ * characters are a ring or a stroke: a Devanagari, Gujarati, Tamil or Telugu zero, the
+ * Malayalam and Oriya letters tha, the Arabic-Indic five, alef. Inside an English word they
+ * read as o, l or I. A word in English beside a word in an Indian script is how many names
+ * are written, and stays allowed.
+ */
+function mixedWords(characters: string[]): MixedWord[] {
+  const found: MixedWord[] = [];
+  let start = 0;
+  while (start < characters.length) {
+    if (!isWordCharacter(characters[start]!)) {
+      start += 1;
+      continue;
+    }
+    let end = start;
+    while (end < characters.length && isWordCharacter(characters[end]!)) end += 1;
+    const word = characters.slice(start, end);
+    if (word.some((character) => isLatinLetter(character))) {
+      const strangers = word.filter(
+        (character, index) =>
+          ARABIC.test(character) ||
+          indicScript(character) !== -1 ||
+          (STROKE.test(character) &&
+            isLatinLetter(word[index - 1]) &&
+            isLatinLetter(word[index + 1])),
+      );
+      if (strangers.length > 0) {
+        found.push({
+          word: word.join(''),
+          strangers: [...new Set(strangers)]
+            .map((character) => `"${character}" ${codePoint(character)}`)
+            .join(', '),
+        });
+      }
+    }
+    start = end;
+  }
+  return found;
+}
 
 /**
  * What is wrong with a name, in words for the person who typed it, naming the character that
@@ -214,12 +283,18 @@ export function nameProblem(value: string): string | null {
     } else {
       marks = 0;
     }
-    tatweels = character === TATWEEL ? tatweels + 1 : 0;
-    if (tatweels > MAX_TATWEELS_IN_A_ROW) {
+    // Counted across the marks between them: a vowel sign on each stroke starts no new run.
+    if (character === TATWEEL) tatweels += 1;
+    else if (!MARK.test(character)) tatweels = 0;
+    if (character === TATWEEL && tatweels > MAX_TATWEELS_IN_A_ROW) {
       return refuse(
         `more than ${MAX_TATWEELS_IN_A_ROW} stretching strokes (tatweel) in a row, the last one`,
       );
     }
+  }
+  const [mixed] = mixedWords(characters);
+  if (mixed) {
+    return `The word "${mixed.word}" mixes English letters with characters of another script (${mixed.strangers}). Write the whole word in one script. ${NAME_RULE}`;
   }
   return null;
 }
@@ -254,7 +329,14 @@ const isAscii = (character: string) => (character.codePointAt(0) ?? 0) < 0x80;
  * one, so an operator is shown every character of the word with its code point.
  */
 export function mixedScriptWords(value: string): UnusualWord[] {
-  const found: UnusualWord[] = [];
+  const spelled = (word: string) =>
+    Array.from(word, (character) => `${character} ${codePoint(character)}`).join(', ');
+  const found = new Map<string, UnusualWord>();
+  // An English word with characters of an Indic script or Arabic in it, or a stroke that
+  // passes for a letter.
+  for (const mixed of mixedWords(Array.from(value))) {
+    found.set(mixed.word, { word: mixed.word, codePoints: spelled(mixed.word) });
+  }
   for (const [word] of value.matchAll(WORD)) {
     const unusual = Array.from(word).some(
       (character) =>
@@ -265,15 +347,9 @@ export function mixedScriptWords(value: string): UnusualWord[] {
         // A mark on an Indic or Arabic letter is part of that word.
         !(INHERITED.test(character) && !LATIN.test(word.normalize('NFD')[0] ?? '')),
     );
-    if (!unusual) continue;
-    found.push({
-      word,
-      codePoints: Array.from(word, (character) => `${character} ${codePoint(character)}`).join(
-        ', ',
-      ),
-    });
+    if (unusual && !found.has(word)) found.set(word, { word, codePoints: spelled(word) });
   }
-  return found;
+  return [...found.values()];
 }
 
 /**

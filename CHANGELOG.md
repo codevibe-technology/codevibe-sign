@@ -32,6 +32,9 @@ service was not yet open to customers, so nobody else is affected.
   refused anywhere in the name, because whole words in Cyrillic, Greek and others read as
   English ones. Also refused: invisible and control characters, private-use and unassigned
   code points, stray variation selectors and more than four combining marks in a row.
+  A word may not mix English letters with characters of an Indian script or Arabic, such as
+  a Devanagari zero in place of an o; an English word beside a word in an Indian script is
+  fine. Santali (Ol Chiki) and Manipuri (Meetei Mayek) are among the scripts taken.
   Zero-width joiners stay allowed where Indian scripts write with them (after a virama, in
   the ra forms) and the non-joiner between Urdu letters. The refusal names the character.
   `seal-admin list` prints one field to a line, strips control characters, shows joiners as

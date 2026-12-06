@@ -10,6 +10,10 @@ export interface MemorySealAccount {
   credits: number;
 }
 
+/** The name of an account whose verification stands: approved, or one of Codevibe's own. */
+const approvedName = (account: MemorySealAccount | undefined) =>
+  account && (account.status === 'approved' || account.internal) ? account.organisationName : null;
+
 /**
  * The seal service's records in memory, with the same rules as the PostgreSQL store: one
  * seal per account and request id, and a balance that never goes below zero. For tests and
@@ -61,7 +65,7 @@ export function memorySealStore() {
             sealId: entry.sealId,
             sealedFor: entry.sealedFor,
             sealedAt: entry.loggedAt.toISOString(),
-            verifiedName: accounts.get(entry.accountId)?.organisationName ?? null,
+            verifiedName: approvedName(accounts.get(entry.accountId)),
           }
         : null;
     },

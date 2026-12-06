@@ -74,6 +74,64 @@ describe('a name that is printed for others to read', () => {
     );
   });
 
+  it('refuses an English word with characters of an Indian script or Arabic inside it', () => {
+    // A ring or a stroke from another script reads as o, l or I in an English word.
+    const words: [string, string, number][] = [
+      ['Wipro with a Devanagari zero', `Wipr${cp(0x966)}`, 0x966],
+      ['Infosys with a Devanagari zero', `Inf${cp(0x966)}sys`, 0x966],
+      ['Google with the Malayalam letter ttha', `G${cp(0xd20, 0xd20)}gle`, 0xd20],
+      ['Ola with the Oriya letter ttha', `${cp(0xb20)}la Cabs`, 0xb20],
+      ['Flow with a Gujarati zero', `Fl${cp(0xae6)}w`, 0xae6],
+      ['Zomato with a Telugu zero', `Zom${cp(0xc66)}to`, 0xc66],
+      ['Zero with a Tamil zero', `Zer${cp(0xbe6)}`, 0xbe6],
+      ['Wipro with an Arabic-Indic five', `Wipr${cp(0x665)}`, 0x665],
+      ['Reliance with an alef', `Re${cp(0x627)}iance`, 0x627],
+      ['Reliance with a danda', `Re${cp(0x964)}iance`, 0x964],
+      ['Reliance with a divides sign', `Re${cp(0x2223)}iance`, 0x2223],
+      ['Reliance with a box-drawing line', `Re${cp(0x2502)}iance`, 0x2502],
+      ['a second word of a longer name', `Tata Inf${cp(0x966)}sys Limited`, 0x966],
+      ['a Devanagari vowel sign on an English letter', `Tat${cp(0x93e)}`, 0x93e],
+    ];
+    for (const [what, name, stranger] of words) {
+      const problem = nameProblem(name);
+      expect(problem, what).toContain('mixes English letters with characters of another script');
+      expect(problem, what).toContain(
+        `"${cp(stranger)}" U+${stranger.toString(16).toUpperCase().padStart(4, '0')}`,
+      );
+      expect(problem, what).toContain(NAME_RULE);
+      // An operator is warned about the same word in a name stored earlier.
+      expect(mixedScriptWords(name), what).toHaveLength(1);
+    }
+    expect(nameProblem(`Wipr${cp(0x966)}`)).toBe(
+      `The word "Wipr${cp(0x966)}" mixes English letters with characters of another script ("${cp(0x966)}" U+0966). Write the whole word in one script. ${NAME_RULE}`,
+    );
+
+    // An English word beside a word in an Indian script is how many names are written.
+    for (const name of [
+      'Tata टाटा Motors',
+      'Tata-टाटा',
+      'टाटा (Tata)',
+      'टाटा24 और 24x7',
+      'Acme 24 टाटा',
+      `राम${cp(0x964)} Shyam`, // a danda where it belongs, after a Hindi word
+      `राम ${cp(0x964)} श्याम`,
+      `Acme ${cp(0x2223)} Traders`, // a stroke that stands alone is not inside a word
+      `Acme${cp(0x2502)} Traders`,
+      'اردو Traders',
+    ]) {
+      expect(nameProblem(name), name).toBeNull();
+      expect(mixedScriptWords(name), name).toEqual([]);
+    }
+  });
+
+  it('takes names in Santali and Manipuri', () => {
+    expect(nameProblem(cp(0x1c65, 0x1c5f, 0x1c71, 0x1c5b, 0x1c5f, 0x1c72, 0x1c64))).toBeNull();
+    expect(nameProblem(cp(0xabc3, 0xabc5, 0xabe4, 0xabc4, 0xabe8, 0xabd4))).toBeNull();
+    expect(nameProblem(`${cp(0xabc3, 0xabc5, 0xabe4)} Traders`)).toBeNull();
+    // Inside an English word their letters are strangers like any other.
+    expect(nameProblem(`Acm${cp(0x1c5b)}`)).toContain('mixes English letters');
+  });
+
   it('says how to write a micro or an ohm sign', () => {
     // NFKC turns the micro sign and the ohm sign into Greek letters.
     const MICRO = cp(0xb5);
@@ -124,6 +182,33 @@ describe('a name that is printed for others to read', () => {
     expect(printableName(`Acme${cp(0x94d)}${ZWJ}`)).toBe(false);
     // And a Latin letter after it is another word glued on.
     expect(printableName(`മലബാര്${ZWJ}Acme`)).toBe(false);
+  });
+
+  it('takes a joiner after a virama on a letter with a nukta', () => {
+    const NUKTA = { deva: cp(0x93c), beng: cp(0x9bc), guru: cp(0xa3c) };
+    const VIRAMA = { deva: cp(0x94d), beng: cp(0x9cd), guru: cp(0xa4d) };
+    for (const name of [
+      // software: pha, nukta, virama, non-joiner, tta
+      `सॉ${cp(0x92b)}${NUKTA.deva}${VIRAMA.deva}${ZWNJ}टवेयर`,
+      // zyada: ja, nukta, virama, joiner, ya
+      `${cp(0x91c)}${NUKTA.deva}${VIRAMA.deva}${ZWJ}यादा`,
+      // borda: dda, nukta, virama, non-joiner, da
+      `ব${cp(0x9a1)}${NUKTA.beng}${VIRAMA.beng}${ZWNJ}দা`,
+      // ja, nukta, virama, joiner, ya in Gurmukhi
+      `${cp(0xa1c)}${NUKTA.guru}${VIRAMA.guru}${ZWJ}${cp(0xa2f)}`,
+      // The same typed with the letters that carry their dot: stored decomposed.
+      normalName(`${cp(0x95b)}${VIRAMA.deva}${ZWJ}यादा`),
+      normalName(`ব${cp(0x9dc)}${VIRAMA.beng}${ZWNJ}দা`),
+      normalName(`${cp(0xa5b)}${VIRAMA.guru}${ZWJ}${cp(0xa2f)}`),
+      // And at the end of a word.
+      `सा${cp(0x92b)}${NUKTA.deva}${VIRAMA.deva}${ZWNJ}`,
+    ]) {
+      expect(nameProblem(name), name).toBeNull();
+    }
+    // A nukta with no letter under it, or of another script, opens nothing.
+    expect(printableName(`${NUKTA.deva}${VIRAMA.deva}${ZWJ}य`)).toBe(false);
+    expect(printableName(`A${NUKTA.deva}${VIRAMA.deva}${ZWJ}`)).toBe(false);
+    expect(printableName(`${cp(0x9a1)}${NUKTA.deva}${VIRAMA.deva}${ZWJ}य`)).toBe(false);
   });
 
   it('takes a joiner between ra and a virama, and in Sinhala before any virama', () => {
@@ -249,6 +334,11 @@ describe('a name that is printed for others to read', () => {
     expect(problem).toContain('more than 2 stretching strokes (tatweel) in a row');
     expect(problem).toContain('U+0640');
     expect(printableName(`مح${tatweel.repeat(40)}مد`)).toBe(false);
+    // A vowel sign on each stroke does not start the count again.
+    const fatha = cp(0x64e);
+    expect(nameProblem(`مح${`${tatweel}${fatha}`.repeat(2)}مد`)).toBeNull();
+    expect(nameProblem(`مح${`${tatweel}${fatha}`.repeat(3)}مد`)).toContain('tatweel');
+    expect(printableName(`مح${`${tatweel}${fatha}${cp(0x651)}`.repeat(30)}مد`)).toBe(false);
     // Two here and two there are each a run of their own.
     expect(nameProblem(`م${tatweel}${tatweel}ح${tatweel}${tatweel}مد`)).toBeNull();
   });
@@ -300,6 +390,43 @@ describe('how names are stored', () => {
     );
   });
 
+  it('checks the length of a name in the form before it reads the name', () => {
+    const DETAILS = {
+      organisationName: 'Acme Traders Private Limited',
+      taxIdKind: 'pan',
+      taxId: 'AANCC6406C',
+      contactName: 'Asha Rao',
+      contactEmail: 'asha@acme.example',
+      contactPhone: '',
+    };
+    const message = (input: Record<string, unknown>) => {
+      const result = sealVerificationSchema.safeParse(input);
+      return result.success ? null : result.error.issues[0]?.message;
+    };
+    // Far too long and full of things the rule would refuse: only the length is spoken of.
+    for (const long of [
+      'x'.repeat(161),
+      cp(0x202e).repeat(200_000),
+      `A${cp(0x441)}me `.repeat(50_000),
+      `${cp(0x301)}`.repeat(500),
+    ]) {
+      expect(message({ ...DETAILS, organisationName: long })).toBe(
+        'Keep this under 160 characters',
+      );
+    }
+    expect(message({ ...DETAILS, contactName: 'x'.repeat(121) })).toBe(
+      'Keep this under 120 characters',
+    );
+    // Padding with spaces is not length: the name is measured as it would be stored.
+    expect(
+      message({ ...DETAILS, organisationName: `  Acme${' '.repeat(400)}Traders  ` }),
+    ).toBeNull();
+    expect(message({ ...DETAILS, organisationName: 'x'.repeat(160) })).toBeNull();
+    const started = performance.now();
+    message({ ...DETAILS, organisationName: `टा${ZWNJ}`.repeat(1_000_000) });
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
+
   it('refuses a byte order mark in the form as the API does, though trimming would hide it', () => {
     const DETAILS = {
       organisationName: 'Acme Traders Private Limited',
@@ -339,6 +466,16 @@ describe('what an operator is shown', () => {
       `P${cp(0x251)}ypal`,
     ]);
     expect(mixedScriptWords('Söhne GmbH').map((w) => w.word)).toEqual(['Söhne']);
+    // A word that mixes English letters with ones of an Indian script or Arabic.
+    expect(mixedScriptWords(`Wipr${cp(0x966)} Limited`)).toEqual([
+      {
+        word: `Wipr${cp(0x966)}`,
+        codePoints: `W U+0057, i U+0069, p U+0070, r U+0072, ${cp(0x966)} U+0966`,
+      },
+    ]);
+    expect(mixedScriptWords(`Re${cp(0x964)}iance`).map((w) => w.codePoints)).toEqual([
+      `R U+0052, e U+0065, ${cp(0x964)} U+0964, i U+0069, a U+0061, n U+006E, c U+0063, e U+0065`,
+    ]);
     // Plain English, Indian scripts, Urdu and a mix of them need no warning.
     for (const name of [
       'Acme Traders Private Limited 24x7',
