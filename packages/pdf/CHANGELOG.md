@@ -1,5 +1,61 @@
 # @codevibe_technology/sign-pdf
 
+## 0.4.0
+
+### Minor Changes
+
+- 3f2105f: A self-hosted server can seal through the Codevibe seal service, with no certificate of its
+  own. Needs the external signer of this release.
+  
+  - `codevibeSealer({ apiKey, sealedFor })` in `sign-server` returns a sealer that sends one
+    SHA-256 digest per seal to `sign.codevibe.in` and builds the sealed PDF locally. Documents
+    never leave the server and the seal key never leaves Codevibe.
+  - The standalone server and the Docker image take `CODEVIBE_SEAL_API_KEY` (an API key with the
+    seal scope, from an account whose business verification is approved), and optionally
+    `CODEVIBE_SEAL_FOR`, `CODEVIBE_SEAL_URL` and `CODEVIBE_SEAL_CERTIFICATES_BASE64`. Setting it
+    together with `SEAL_P12_BASE64` is refused at start-up. A server that seals with its own
+    certificate is unchanged.
+  - When the service cannot be reached or refuses (no credits, not verified, rate limited), the
+    seal stays pending and is retried; the server never seals with another key. The log line of a
+    failed try now says why. The API key is never logged.
+  - `GET /v1/verify/{sha256}` and `POST /v1/verify` may carry `serviceSeal` (`sealId`,
+    `sealedFor`, `sealedAt`) on a server that runs a seal service, and the verify page of
+    sign.codevibe.in reads "Sealed by Codevibe for ... on ...". `createSignServer` takes `sealLog`
+    for this.
+  - `verify()` in `sign-pdf` reports `signedDigest`, the SHA-256 the seal's signature was made
+    over.
+  - `sign-server` also exports `standaloneSealer`, `fetchSealCertificates`, `sealRequestId` and
+    the request and response types of the seal service.
+- c42091f: The server can seal with a key it does not hold. `sealer` takes
+  `{ signer, certificates }` in place of `{ p12, passphrase }`: `signer` is a `SealProvider`
+  from `sign-pdf`, for a key on a hardware token, in a key service or on another server, and
+  `certificates` is its certificate chain as PEM or DER. The server builds the signature and
+  sends the signer only the signed attributes, a few hundred bytes, so the document stays on
+  the server and the key never comes to it. Give exactly one of the two forms; a key file works
+  as before.
+  
+  - The chain is checked at start-up like a key file's, and sealed files are verified against
+    its first certificate. `sealer.trust` works as before.
+  - When the signer throws, the seal job fails and is retried and no file is stored. A failure
+    that is not a `SignError` means the signer could not be reached (`SEAL_FAILED` with
+    `details.reason` `signer_unavailable`): such a job is never dropped, it is tried again at
+    least once an hour until the signer answers.
+  - `seal()` and `countersign()` check the signature a signer returns against the seal
+    certificate before writing it, and refuse one made with another key (`details.reason`
+    `signature_mismatch`).
+  - `sealCertificate()` in `sign-pdf` also takes `{ certificates }`, for a key that is not in a
+    file.
+  - `p12Signer()` in `sign-pdf` also has `signDigest(sha256)`, which signs a 32-byte SHA-256
+    digest computed elsewhere. It is what a server that holds the key needs to sign for another
+    one that sends only the digest.
+  - For a custom `PdfEngine`: `SealOptions` now carries either `p12` and `passphrase` or
+    `signer`, and `sealCertificate` may get `{ certificates }`. Engines used only with a key
+    file need no change at run time.
+
+### Patch Changes
+
+- @codevibe_technology/sign-core@0.4.0
+
 ## 0.3.0
 
 ### Minor Changes
