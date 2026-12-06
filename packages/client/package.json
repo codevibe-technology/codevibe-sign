@@ -1,6 +1,6 @@
 {
   "name": "@codevibe_technology/sign-client",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Typed client for the Codevibe Sign HTTP API, signing sessions and webhooks.",
   "keywords": [
     "esign",
