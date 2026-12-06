@@ -1,5 +1,11 @@
 # @codevibe_technology/sign-aadhaar
 
+## 0.5.1
+
+### Patch Changes
+
+- @codevibe_technology/sign-core@0.5.1
+
 ## 0.5.0
 
 ### Patch Changes
