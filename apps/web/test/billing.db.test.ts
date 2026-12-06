@@ -1,5 +1,4 @@
 import { createHmac, randomUUID } from 'node:crypto';
-import { inflateSync } from 'node:zlib';
 import type { MailMessage } from '@codevibe_technology/sign-core';
 import { memoryFileStore } from '@codevibe_technology/sign-server';
 import postgres from 'postgres';
@@ -40,6 +39,7 @@ import type { RazorpayClient, RazorpayPayment } from '@/server/billing/razorpay'
 import { AppError } from '@/server/errors';
 import { migrateAll } from '@/server/migrate';
 import { createWorkspace } from '@/server/workspaces';
+import { pdfText } from './fixtures';
 
 const state = vi.hoisted(() => ({
   user: null as { id: string; name: string; email: string; image: null } | null,
@@ -163,24 +163,6 @@ function webhook(payment: RazorpayPayment, event = 'payment.captured') {
     signature: createHmac('sha256', WEBHOOK_SECRET).update(rawBody).digest('hex'),
     eventId: `evt_${randomUUID()}`,
   };
-}
-
-/** The text pdf-lib drew on the page: its hex strings, decoded. */
-function pdfText(bytes: Uint8Array): string {
-  const raw = Buffer.from(bytes).toString('latin1');
-  let text = '';
-  for (const match of raw.matchAll(/stream\r?\n([\s\S]*?)\r?\nendstream/g)) {
-    let content: string;
-    try {
-      content = inflateSync(Buffer.from(match[1]!, 'latin1')).toString('latin1');
-    } catch {
-      continue;
-    }
-    for (const hex of content.matchAll(/<([0-9A-Fa-f]+)>\s*Tj/g)) {
-      text += `${Buffer.from(hex[1]!, 'hex').toString('latin1')}\n`;
-    }
-  }
-  return text;
 }
 
 async function appError(promise: Promise<unknown>) {
