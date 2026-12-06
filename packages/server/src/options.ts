@@ -7,6 +7,7 @@ import type {
   OtpSender,
   Envelope,
   RandomSource,
+  Recipient,
 } from '@codevibe_technology/sign-core';
 import type {
   CertificateBrand,
@@ -149,12 +150,20 @@ export interface WebhookTarget {
 
 /** What happened to one webhook delivery attempt; see `onWebhookDelivery`. */
 export interface WebhookDeliveryReport {
-  /** The same on every attempt; receivers see it as `id` and `x-codevibe-delivery`. */
+  /** The same on every attempt; receivers see it as `id` and the delivery header. */
   deliveryId: string;
   workspaceId: string;
   url: string;
   /** The `type` in the body, for example `envelope.completed` or `webhook.test`. */
   event: string;
+  /**
+   * The envelope the event is about; null for a test event and for deliveries queued before
+   * this was recorded. With `event` and `recipientId` it is all `redeliverWebhook` needs.
+   * Always set by the server; optional in the type so reports built by hand still compile.
+   */
+  envelopeId?: string | null;
+  /** The recipient the event is about, for example who signed; null when there is none. */
+  recipientId?: string | null;
   /** The exact JSON that was (or would have been) posted. */
   body: string;
   /** 1 for the first attempt of a queued delivery; 1 for a test or a manual redelivery. */
@@ -168,6 +177,56 @@ export interface WebhookDeliveryReport {
   retryAt: Date | null;
   at: Date;
   durationMs: number;
+}
+
+/** Recipient details a webhook body may carry. The recipient `id` is always sent. */
+export type WebhookRecipientField = 'name' | 'email' | 'role' | 'status' | 'actedAt';
+
+/** The JSON posted to a webhook target. */
+export interface WebhookBody {
+  id: string;
+  type: string;
+  createdAt: string;
+  data: Record<string, unknown>;
+}
+
+/** What `webhookFormat.body` is given to shape one delivery. */
+export interface WebhookBodyInput {
+  /** The delivery's `type`, for example `recipient.signed`, or `webhook.test` for a test. */
+  event: string;
+  workspaceId: string;
+  /** The envelope as saved by the change; null for a test event. */
+  envelope: Envelope | null;
+  /** The recipient the event is about, for example who signed or declined; null when none. */
+  recipient: Recipient | null;
+  /** What the server would post, already limited to `recipientFields`. */
+  body: WebhookBody;
+}
+
+/** How webhook deliveries look. Every part is optional; left out, nothing changes. */
+export interface WebhookFormat {
+  /**
+   * Which recipient details go into a body, in `data.envelope.recipients` and
+   * `data.recipient`. Default all of them. The recipient `id` is always sent. For example
+   * `['name', 'role', 'status', 'actedAt']` keeps email addresses out of every delivery.
+   */
+  recipientFields?: WebhookRecipientField[];
+  /**
+   * Shapes the body of every delivery, test event and rebuilt redelivery, before it is
+   * signed. Return the body to post; `id`, `type` and `createdAt` are always set back to the
+   * server's values. Events are saved with their deliveries, so keep it quick and do not let
+   * it fail: when it throws, a minimal body (`id`, `type`, `createdAt`, the envelope id and
+   * status, and the recipient id) is sent instead and the error is logged.
+   */
+  body?: (input: WebhookBodyInput) => WebhookBody | Promise<WebhookBody>;
+  /** The product name in the test event's message. Default `Codevibe Sign`. */
+  name?: string;
+  /** Header that carries the signature. Default `x-codevibe-signature`. */
+  signatureHeader?: string;
+  /** Header that carries the delivery id. Default `x-codevibe-delivery`. */
+  deliveryHeader?: string;
+  /** The `user-agent` of deliveries. Default `codevibe-sign-webhooks`. */
+  userAgent?: string;
 }
 
 /** What one saved change to an envelope recorded; see `onEnvelopeChange`. */
@@ -211,6 +270,18 @@ export interface SignServerOptions {
    * example to keep a delivery log. Errors it throws are logged and otherwise ignored.
    */
   onWebhookDelivery?: (report: WebhookDeliveryReport) => void | Promise<void>;
+  /**
+   * Shape of webhook deliveries: which recipient details they carry, a function to change
+   * the body, and the header names and user agent. Defaults keep the current format.
+   */
+  webhookFormat?: WebhookFormat;
+  /**
+   * When webhooks are sent, separately from the other effects. Default: as `effects`.
+   * `background` sends them after the response even when `effects` is `await`, so a slow
+   * receiver never holds a signer's request. `queue` leaves them to the next `tick()`.
+   * Either way each delivery is saved with the change first and retried by `tick()`.
+   */
+  webhookEffects?: 'await' | 'background' | 'queue';
   /**
    * Called once an envelope change is saved, with the audit actions it recorded: sent, viewed,
    * signed, declined, completed, sealed, voided, reminded, expired and the rest. For example

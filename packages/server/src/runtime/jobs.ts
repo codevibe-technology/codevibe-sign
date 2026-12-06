@@ -3,9 +3,10 @@ import type { Job } from '../store/types';
 import type { Runtime } from './context';
 import { runNotify, type NotifyPayload } from './notify';
 import { runSeal, type SealPayload } from './seal';
+import type { AuditAction, PendingAuditEvent } from '@codevibe_technology/sign-core';
 import {
   attemptWebhook,
-  buildWebhookBody,
+  eventWebhookBody,
   reportWebhook,
   webhookTargetsFor,
   type WebhookPayload,
@@ -26,15 +27,31 @@ export const RETRY_DELAYS_MS = [
 ];
 
 /**
+ * The one recipient an action is about in this change, for example who signed. None when the
+ * action has no recipient or names more than one, like invitations to several signers.
+ */
+function recipientOf(events: readonly PendingAuditEvent[], action: AuditAction): string | null {
+  let found: string | null = null;
+  for (const event of events) {
+    if (event.action !== action) continue;
+    if (!event.recipientId || (found !== null && found !== event.recipientId)) return null;
+    found = event.recipientId;
+  }
+  return found;
+}
+
+/**
  * Turns transition effects into jobs. Completion copies wait for the seal job so the
  * sealed files can be attached. Jobs start leased, because the request that created
  * them runs them straight away; `tick()` picks them up only if that run never finishes.
+ * With `webhookEffects: 'queue'` webhook jobs are due at once instead, for the next tick.
  */
 export async function effectsToJobs(
   rt: Runtime,
   envelope: Envelope,
   effects: Effect[],
   workspaceId: string,
+  events: readonly PendingAuditEvent[] = [],
 ): Promise<Job[]> {
   const now = rt.clock.now();
   const targets = effects.some((e) => e.kind === 'webhook')
@@ -55,16 +72,28 @@ export async function effectsToJobs(
       if (effect.reason === 'completed_copy' && sealing) afterSeal.push(payload);
       else jobs.push(job('notify', payload));
     } else if (effect.kind === 'webhook') {
+      const recipientId = recipientOf(events, effect.event);
       for (const target of targets) {
         if (!target.events.includes('*') && !target.events.includes(effect.event)) continue;
         const deliveryId = rt.ids.id();
+        const body = await eventWebhookBody(rt, {
+          deliveryId,
+          event: effect.event,
+          workspaceId,
+          envelope,
+          recipientId,
+          now,
+        });
         const payload: WebhookPayload = {
           url: target.url,
           workspaceId,
           deliveryId,
-          body: buildWebhookBody(deliveryId, effect.event, envelope, now),
+          body,
+          event: effect.event,
+          envelopeId: envelope.id,
+          ...(recipientId ? { recipientId } : {}),
         };
-        jobs.push(job('webhook', payload));
+        jobs.push(makeJob(rt, 'webhook', payload, rt.webhookEffects !== 'queue'));
       }
     }
   }
@@ -75,9 +104,24 @@ export async function effectsToJobs(
   return jobs;
 }
 
+/**
+ * Runs the jobs of a saved change as `effects` says. Webhook jobs follow `webhookEffects`
+ * when it differs: sent after the response, or left for `tick()`.
+ */
 export async function dispatchJobs(rt: Runtime, jobs: Job[]): Promise<void> {
   if (jobs.length === 0) return;
-  if (rt.effects === 'await') {
+  if (rt.webhookEffects === rt.effects) return runIn(rt, rt.effects, jobs);
+  const hooks = jobs.filter((j) => j.kind === 'webhook');
+  const rest = jobs.filter((j) => j.kind !== 'webhook');
+  // Started first, so background deliveries do not wait for the awaited effects.
+  if (rt.webhookEffects === 'background') await runIn(rt, 'background', hooks);
+  await runIn(rt, rt.effects, rest);
+  if (rt.webhookEffects === 'await') await runIn(rt, 'await', hooks);
+}
+
+async function runIn(rt: Runtime, mode: 'await' | 'background', jobs: Job[]): Promise<void> {
+  if (jobs.length === 0) return;
+  if (mode === 'await') {
     await runJobs(rt, jobs);
     return;
   }

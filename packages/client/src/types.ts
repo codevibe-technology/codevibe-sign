@@ -415,7 +415,10 @@ export interface SignerActionResult {
   recipientStatus: RecipientStatus;
 }
 
-/** The JSON body of a webhook delivery. */
+/**
+ * The JSON body of a webhook delivery, in the server's default format. A server that sets
+ * `webhookFormat` may leave recipient details out or send a body of its own.
+ */
 export interface WebhookDelivery {
   id: string;
   type: AuditAction;
@@ -435,6 +438,18 @@ export interface WebhookDelivery {
         status: RecipientStatus;
         actedAt: IsoDateTime | null;
       }[];
+    };
+    /**
+     * The recipient the event is about, for example who viewed, signed or declined. Absent
+     * when the event names no single recipient. Carries the same fields as `recipients`.
+     */
+    recipient?: {
+      id: Id;
+      name?: string;
+      email?: string | null;
+      role?: RecipientRole;
+      status?: RecipientStatus;
+      actedAt?: IsoDateTime | null;
     };
   };
 }

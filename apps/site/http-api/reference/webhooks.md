@@ -170,6 +170,10 @@ Verify each delivery before trusting it: the `x-codevibe-signature` header is
 Reject it when the HMAC does not match or `t` is more than five minutes old.
 `verifyWebhook(secret, header, rawBody)` from the server or client package does this.
 
+This is the default format. A server that embeds the engine may rename the two
+`x-codevibe-` headers and the user agent, leave recipient details out, or shape the
+body with its `webhookFormat` option; `id`, `type` and `createdAt` are always present.
+
 ### Headers {#envelope-event-headers}
 
 <div class="api-fields">
@@ -305,6 +309,56 @@ Signers fill fields, approvers approve without fields, viewers get a copy.
 </div>
 
 </details>
+
+</div>
+
+</div>
+
+</details>
+
+</div>
+<div class="api-field">
+<p class="api-field__head"><code class="api-field__name">recipient</code> <span class="api-field__type">object</span></p>
+
+The recipient the event is about, for example who viewed, signed or declined, as
+it is after the event. Absent when the event names no single recipient, such as
+`envelope.sent` or `envelope.completed`.
+
+<details class="api-field__children">
+<summary>Attributes of <code>recipient</code></summary>
+
+<div class="api-fields">
+
+<div class="api-field">
+<p class="api-field__head"><code class="api-field__name">id</code> <span class="api-field__type">string</span></p>
+
+<p class="api-field__meta">Not empty</p>
+
+</div>
+<div class="api-field">
+<p class="api-field__head"><code class="api-field__name">name</code> <span class="api-field__type">string</span></p>
+
+</div>
+<div class="api-field">
+<p class="api-field__head"><code class="api-field__name">email</code> <span class="api-field__type">string or null</span></p>
+
+</div>
+<div class="api-field">
+<p class="api-field__head"><code class="api-field__name">role</code> <span class="api-field__type">string</span></p>
+
+Signers fill fields, approvers approve without fields, viewers get a copy.
+
+<p class="api-field__meta">One of <code>signer</code> <code>approver</code> <code>viewer</code></p>
+
+</div>
+<div class="api-field">
+<p class="api-field__head"><code class="api-field__name">status</code> <span class="api-field__type">string</span></p>
+
+<p class="api-field__meta">One of <code>pending</code> <code>notified</code> <code>viewed</code> <code>signed</code> <code>approved</code> <code>declined</code></p>
+
+</div>
+<div class="api-field">
+<p class="api-field__head"><code class="api-field__name">actedAt</code> <span class="api-field__type">string (date-time) or null</span></p>
 
 </div>
 
