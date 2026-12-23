@@ -66,7 +66,7 @@
     "@codevibe_technology/sign-core": "workspace:*",
     "@codevibe_technology/sign-pdf": "workspace:*",
     "@hono/node-server": "2.1.11",
-    "hono": "4.13.23",
+    "hono": "4.13.26",
     "nodemailer": "10.6.3",
     "postgres": "3.4.9"
   },
