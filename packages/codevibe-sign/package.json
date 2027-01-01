@@ -137,7 +137,7 @@
   "devDependencies": {
     "@codevibe_technology/sign-react": "workspace:*",
     "@types/node": "22.19.1",
-    "@types/react": "19.3.3",
+    "@types/react": "19.3.4",
     "pdf-lib": "1.17.1"
   }
 }
